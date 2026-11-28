@@ -75,43 +75,43 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 10346 lists
 
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
-rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19063 lists
-19063 lists classified; 337 unclassified (1.8%)
-   1869   9.8%  Energy  [Boros Energy 1582, Azorius Energy 287]
-   1746   9.2%  Broodscale Combo
-   1525   8.0%  Reanimator  [Esper Goryo's 944, Grixis Reanimator 446, Esper Reanimator 81, Mono-Black Reanimator 54]
-   1419   7.4%  Izzet Prowess
-   1160   6.1%  Affinity  [Affinity 1133, Classic Affinity 27]
-   1037   5.4%  Eldrazi Tron  [Eldrazi Tron 965, Emrakul Tron 52, Breach Tron 20]
-    857   4.5%  Azorius Control  [Scepter Control 591, Teferi Control 144, Snapcaster Control 93, Miracles 29]
-    788   4.1%  Blink  [Esper Blink 686, Jeskai Blink 102]
-    689   3.6%  Phoenix  [Rakdos Phoenix 566, Darklight Phoenix 123]
-    657   3.4%  Ruby Storm
-    590   3.1%  Amulet Titan
-    557   2.9%  Domain Zoo
-    547   2.9%  Devoted Druid
-    547   2.9%  Dimir Midrange
-    524   2.7%  Living End
-    503   2.6%  Ponza
+rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19142 lists
+19142 lists classified; 340 unclassified (1.8%)
+   1878   9.8%  Energy  [Boros Energy 1588, Azorius Energy 290]
+   1751   9.1%  Broodscale Combo
+   1530   8.0%  Reanimator  [Esper Goryo's 949, Grixis Reanimator 446, Esper Reanimator 81, Mono-Black Reanimator 54]
+   1422   7.4%  Izzet Prowess
+   1161   6.1%  Affinity  [Affinity 1134, Classic Affinity 27]
+   1045   5.5%  Eldrazi Tron  [Eldrazi Tron 973, Emrakul Tron 52, Breach Tron 20]
+    861   4.5%  Azorius Control  [Scepter Control 595, Teferi Control 144, Snapcaster Control 93, Miracles 29]
+    791   4.1%  Blink  [Esper Blink 689, Jeskai Blink 102]
+    695   3.6%  Phoenix  [Rakdos Phoenix 572, Darklight Phoenix 123]
+    661   3.5%  Ruby Storm
+    593   3.1%  Amulet Titan
+    558   2.9%  Domain Zoo
+    551   2.9%  Dimir Midrange
+    548   2.9%  Devoted Druid
+    528   2.8%  Living End
+    504   2.6%  Ponza
     347   1.8%  Fight Rigging
-    329   1.7%  Hollow One
-    298   1.6%  Grinding Station  [Grinding Station (Emry) 294, Grinding Station (Loki/Oswald) 4]
-    295   1.5%  Neobrand
-    264   1.4%  Necro  [Necro 241, Necro (Rite of Consumption) 23]
-    251   1.3%  Green Tron
-    222   1.2%  Tameshi Belcher
-    191   1.0%  Samwise Combo
+    330   1.7%  Hollow One
+    301   1.6%  Grinding Station  [Grinding Station (Emry) 297, Grinding Station (Loki/Oswald) 4]
+    296   1.5%  Neobrand
+    265   1.4%  Necro  [Necro 242, Necro (Rite of Consumption) 23]
+    252   1.3%  Green Tron
+    223   1.2%  Tameshi Belcher
+    192   1.0%  Samwise Combo
     167   0.9%  Esper Midrange
-    160   0.8%  Burn
+    161   0.8%  Burn
     154   0.8%  Yawgmoth
-    130   0.7%  Ritual Oculus
+    131   0.7%  Ritual Oculus
     118   0.6%  Goyf Fling
     106   0.6%  Wizards
      84   0.4%  Izzet Murktide
+     71   0.4%  Hammer
      71   0.4%  Creativity
-     70   0.4%  Hammer
      64   0.3%  Ritual Omnath
-     60   0.3%  Eldrazi Aggro
+     61   0.3%  Eldrazi Aggro
      59   0.3%  Mill
      57   0.3%  Death's Shadow
      42   0.2%  Rhinos
@@ -119,14 +119,14 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19063 lists
      38   0.2%  Merfolk
      36   0.2%  Dredge
      35   0.2%  Mono-Red Belcher
-     22   0.1%  Nantuko Combo
+     23   0.1%  Nantuko Combo
       2   0.0%  Infect
 
-337 unclassified lists; most common non-land cards among them:
+340 unclassified lists; most common non-land cards among them:
     59%  Thoughtseize
-    50%  Fatal Push
+    49%  Fatal Push
     42%  Orcish Bowmasters
-    42%  Inquisition of Kozilek
+    41%  Inquisition of Kozilek
     35%  Pithing Needle
     34%  Nihil Spellbomb
     33%  Nethergoyf
@@ -135,8 +135,8 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19063 lists
     31%  Mishra's Bauble
     30%  Emperor of Bones
     28%  Thought-Knot Seer
-    18%  Lightning Bolt
-    15%  Wrenn and Six
+    17%  Lightning Bolt
+    16%  Wrenn and Six
     15%  Malevolent Rumble
     13%  Solitude
     10%  Ragavan, Nimble Pilferer
@@ -145,8 +145,8 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19063 lists
      9%  Green Sun's Zenith
      9%  The Underworld Cookbook
      8%  Mox Opal
-     7%  Leyline Binding
-     7%  Quantum Riddler
-     7%  Chthonian Nightmare
+     8%  Leyline Binding
+     8%  Omnath, Locus of Creation
+     8%  Quantum Riddler
 
 wrote data/silver/mtgo/decklist_archetypes.parquet

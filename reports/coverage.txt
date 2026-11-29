@@ -40,20 +40,20 @@ wrote 5 tables to data/silver/melee: events=32, matches=37864, decklists=10388, 
 
 MTGO events in bronze
   kind                   events  lists
-  challenge-16               32    936
-  challenge-32              136   4352
+  challenge-16               33    968
+  challenge-32              137   4384
   challenge-64              128   4096
   challenge-96               28    896
   last-chance                 4    128
-  league                    173   8582
+  league                    174   8614
   rc-qualifier                2     64
   rc-super-qualifier          4    128
   showcase-challenge          4    128
   showcase-qualifier          1     32
   2 events recorded without lists
   0 lists in 0 events are not usable (main deck under 60 cards)
-  2026-05-18 .. 2026-11-27
-wrote 4 tables to data/silver/mtgo: events=514, decklists=19342, decklist_cards=615056, matches=2335
+  2026-05-18 .. 2026-11-28
+wrote 4 tables to data/silver/mtgo: events=517, decklists=19438, decklist_cards=618072, matches=2349
 
 Events whose lists never published (as of 2026-11-29; Melee events 3+ days old with no usable lists or under 10% of players; MTGO events fetched empty)
   start           id players lists  name

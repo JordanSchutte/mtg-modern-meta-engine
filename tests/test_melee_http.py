@@ -69,3 +69,46 @@ def test_recovers_from_single_429():
     client, clock = make(lambda r: next(responses))
     assert client.get_text("/x") == "fine"
     assert max(clock.slept) >= 2.5 * 4  # backed off well past the normal interval
+
+
+def test_timeouts_back_off_long_then_succeed():
+    # mtgo.com answering with a connect timeout is the site struggling, so the
+    # retries wait 30 s, 60 s, 120 s — not a couple of seconds — before trying again.
+    outcomes = iter([httpx.ConnectTimeout("slow"), httpx.ReadTimeout("slower"),
+                     httpx.Response(200, text="back")])
+
+    def handler(request):
+        out = next(outcomes)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    client, clock = make(handler)
+    assert client.get_text("/decklists/2026/11") == "back"
+    assert clock.slept == [30.0, 60.0]   # each wait already covers the pacing interval
+    assert client.requests_made == 1  # only the response that arrived counts
+
+
+def test_timeouts_give_up_after_max_retries():
+    def handler(request):
+        raise httpx.ConnectTimeout("down")
+
+    client, clock = make(handler, max_retries=3)
+    with pytest.raises(httpx.ConnectTimeout):
+        client.get_text("/decklists/2026/11")
+    assert clock.slept == [30.0, 60.0, 120.0]   # 4 attempts in all, then the error surfaces
+    assert client.requests_made == 0
+
+
+def test_other_network_errors_keep_the_short_retry():
+    outcomes = iter([httpx.ConnectError("reset"), httpx.Response(200, text="ok")])
+
+    def handler(request):
+        out = next(outcomes)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    client, clock = make(handler)
+    assert client.get_text("/x") == "ok"
+    assert max(clock.slept) == client.interval * 2   # unchanged: interval * 2**failures

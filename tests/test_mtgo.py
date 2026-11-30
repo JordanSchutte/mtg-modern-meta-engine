@@ -180,3 +180,85 @@ def test_report_counts_zero_unusable_and_caps_rows(tmp_path):
     assert "  25 lists in 25 events are not usable" in text
     assert sum(ln.endswith("1") and "league" in ln for ln in text.splitlines()) == 20
     assert "... and 5 more events" in text
+
+
+def _flaky_client(pages: dict[str, str], down: set[str], hits: list[str]) -> PoliteClient:
+    """Like ``_client`` but every request for a path in ``down`` times out."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        hits.append(request.url.path)
+        if request.url.path in down:
+            raise httpx.ConnectTimeout("mtgo.com is not answering")
+        body = pages.get(request.url.path)
+        return httpx.Response(200, text=body) if body is not None else httpx.Response(404)
+    return PoliteClient("test@example.com", transport=httpx.MockTransport(handler),
+                        sleep=lambda s: None, base_url=BASE_URL)
+
+
+def _pin_today(monkeypatch, day: date) -> None:
+    import mtgmeta.sources.mtgo.fetch as fmod
+
+    class FakeDT:
+        @staticmethod
+        def now(tz=None):
+            from datetime import datetime
+            return datetime(day.year, day.month, day.day, tzinfo=tz)
+    monkeypatch.setattr(fmod, "datetime", FakeDT)
+
+
+def test_unreachable_month_is_skipped_and_the_rest_still_fetched(tmp_path, monkeypatch, caplog):
+    pages = {
+        "/decklists/2026/11": (FIX / "index.html").read_text(encoding="utf-8"),
+        "/decklist/modern-challenge-16-2026-11-0312857420":
+            (FIX / "challenge.html").read_text(encoding="utf-8"),
+        "/decklist/modern-league-2026-11-0111161":
+            (FIX / "league.html").read_text(encoding="utf-8"),
+    }
+    hits: list[str] = []
+    _pin_today(monkeypatch, date(2026, 11, 9))
+    # the window spans October and November; October's index never answers
+    with caplog.at_level("WARNING"):
+        counts = fetch.fetch_new(_flaky_client(pages, {"/decklists/2026/10"}, hits), tmp_path,
+                                 since=date(2026, 10, 25))
+    assert hits.count("/decklists/2026/10") == 4          # 1 try + 3 long retries
+    assert counts["complete"] == 2                        # November's events still landed
+    assert "index 2026/10 unreachable" in caplog.text and "skipping this month" in caplog.text
+    assert not (tmp_path / "bronze/mtgo/index/2026-10").exists()
+    assert (tmp_path / "bronze/mtgo/index/2026-11/2026-11-09.html").exists()
+
+
+def test_no_index_at_all_raises_and_touches_nothing(tmp_path, monkeypatch):
+    hits: list[str] = []
+    _pin_today(monkeypatch, date(2026, 11, 9))
+    client = _flaky_client({}, {"/decklists/2026/10", "/decklists/2026/11"}, hits)
+    with pytest.raises(fetch.IndexUnreachableError, match="2026/10, 2026/11"):
+        fetch.fetch_new(client, tmp_path, since=date(2026, 10, 25))
+    assert set(hits) == {"/decklists/2026/10", "/decklists/2026/11"}
+    assert client.requests_made == 0 and not (tmp_path / "bronze").exists()
+
+
+def test_fetch_script_exits_clean_when_index_unreachable(tmp_path, monkeypatch, capsys):
+    """``scripts/fetch_mtgo.py`` prints "nothing fetched" and returns 0: a site
+    hiccup is not a red run (the health check flags two in a row)."""
+    import importlib.util
+    import sys
+
+    from mtgmeta.config import Settings
+
+    spec = importlib.util.spec_from_file_location(
+        "fetch_mtgo_script", Path(__file__).parent.parent / "scripts" / "fetch_mtgo.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    hits: list[str] = []
+    monkeypatch.setattr(script.Settings, "from_env", classmethod(lambda cls: Settings(
+        melee_contact_email="test@example.com", melee_request_interval=2.5,
+        data_root=tmp_path)))
+    monkeypatch.setattr(script, "PoliteClient", lambda *a, **kw: _flaky_client(
+        {}, {"/decklists/2026/10", "/decklists/2026/11"}, hits))
+    monkeypatch.setattr(sys, "argv", ["fetch_mtgo.py", "--since", "2026-10-25"])
+    _pin_today(monkeypatch, date(2026, 11, 9))
+
+    assert script.main() == 0
+    out = capsys.readouterr().out
+    assert "index unreachable, nothing fetched" in out
+    assert hits and not (tmp_path / "bronze").exists()

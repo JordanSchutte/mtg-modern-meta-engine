@@ -95,6 +95,9 @@ each link (`modern-challenge-32-2026-11-07<id>`) gives kind, date and id.
 * `silver/mtgo.py` — `silver/mtgo/{events,decklists,decklist_cards,matches}`;
   the card table has the same shape as Melee's, so `classify_decklists.py` runs
   the same rules file over both sources (`silver/mtgo/decklist_archetypes`).
+  `decklist_id` is `mtgo:<site_name>:<loginid>`, suffixed `:2`, `:3`, … when a
+  page publishes the same loginid more than once (see "Repeated MTGO loginids"
+  under "Coverage flags").
   `matches` is the published top-8 bracket of each challenge: both lists are on
   the same page, so every bracket match is a known archetype-vs-archetype
   result with no imputation. The Swiss rounds are not published.
@@ -187,6 +190,24 @@ returns the same data. Four facts, each over silver only:
   silver report, newest first, capped at 20 rows, because that is where the
   build has the rows in hand. Diagnosis, not a fix: the 60-card rule and the
   parser are untouched by the report.
+* **Repeated MTGO loginids** (#39) — one page can publish the same loginid
+  twice (a league player with two 5-0 runs in one publication). Silver keys
+  lists as `mtgo:<site_name>:<loginid>`, and the classifier's loader is a
+  dict keyed by `decklist_id`, so two rows sharing an id collapsed into one
+  merged "deck" (the cards join doubled it to 240 cards) and one
+  `decklist_archetypes` row — the silent gap between silver's list count and
+  the classifier's that the unusable stock did not explain. The second and
+  later lists of a loginid on a page now get `:2`, `:3`, … appended to the
+  id in `silver/mtgo.py build()`; the first occurrence keeps the plain id,
+  which is the one `matches.decklist_a/b` point at (a bracket player has one
+  list), and the `loginid` column stays raw, so no column changes and events
+  without repeats get the same ids as before. Silver is rebuilt from bronze
+  every run, so the ids on R2 change once and stay. The silver report prints
+  `rows vs distinct decklist_id` (now always equal; a mismatch is flagged)
+  and the repeated-loginid stock with a per-event table like the unusable
+  one; `classify_decklists.py` prints one reconciliation line per source
+  (`rows in silver, usable, loaded, classified`) with a marker when `loaded`
+  falls short of `usable`, so the two reports can be read against each other.
 * **Paper dark** — the most recent Melee event with ≥ 150 classified lists
   (`MIN_CLASSIFIED`, pinned by a test to the forecast's `MIN_PAPER_LISTS`) and
   how many days ago it was. When this passes a couple of weeks the forecast is

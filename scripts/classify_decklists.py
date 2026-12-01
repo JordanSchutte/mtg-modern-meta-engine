@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from mtgmeta.archetypes import rules as rulesmod
-from mtgmeta.archetypes.loader import load_deck_dates, load_main_decks
+from mtgmeta.archetypes.loader import load_deck_dates, load_main_decks, silver_list_counts
 from mtgmeta.cards import scryfall
 from mtgmeta.config import Settings
 from mtgmeta.silver.melee import silver_root
@@ -50,8 +50,10 @@ def main() -> int:
 def classify_source(source: str, args, settings, folder: Path, cards) -> int:
     decks = load_main_decks(settings.data_root, fmt="Modern", source=source)
     dates = load_deck_dates(settings.data_root, fmt="Modern", source=source)
+    counts = silver_list_counts(settings.data_root, fmt="Modern", source=source)
     if not decks:
         print(f"no {source} lists in silver; nothing to classify")
+        print(reconcile_line(source, counts, len(decks), 0))
         return 0
 
     # Group lists by the rules file that governs their event date.
@@ -76,6 +78,7 @@ def classify_source(source: str, args, settings, folder: Path, cards) -> int:
         results += rulesmod.classify_all(group, ruleset, cards)
         print(f"rules: {path} ({len(ruleset.rules)} rules) -> {len(group)} lists")
     print(rulesmod.summary(results))
+    print(reconcile_line(source, counts, len(decks), len(results)))
     print()
     print(rulesmod.unclassified_report(decks, results, cards, top=args.top))
 
@@ -94,6 +97,19 @@ def classify_source(source: str, args, settings, folder: Path, cards) -> int:
         tmp.replace(out)
         print(f"\nwrote {out}")
     return 0
+
+
+def reconcile_line(source: str, counts: dict[str, int], loaded: int, classified: int) -> str:
+    """One line to read against the silver report: every Modern list in the
+    source's ``decklists`` table, the usable ones, what the loader handed the
+    classifier (keyed by ``decklist_id``, so a repeated id would collapse here),
+    and the rows written (unclassified included). ``loaded`` should equal
+    ``usable``; anything else is a list silently lost between silver and here."""
+    line = (f"{source}: {counts['rows']} rows in silver, {counts['usable']} usable, "
+            f"{loaded} loaded, {classified} classified")
+    if loaded != counts["usable"]:
+        line += f"  <-- {counts['usable'] - loaded} usable lists did not reach the classifier"
+    return line
 
 
 if __name__ == "__main__":

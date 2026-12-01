@@ -180,3 +180,100 @@ def test_report_counts_zero_unusable_and_caps_rows(tmp_path):
     assert "  25 lists in 25 events are not usable" in text
     assert sum(ln.endswith("1") and "league" in ln for ln in text.splitlines()) == 20
     assert "... and 5 more events" in text
+
+
+def _league_with_repeat(tmp_path) -> tuple[Path, str]:
+    """Bronze with the league fixture plus its first list published a second
+    time under the same loginid (a player with two 5-0 runs in one league
+    publication) — the shape behind #39. Returns ``(data_root, site_name)``."""
+    site = "modern-league-2026-11-0111161"
+    data = parse.extract_data((FIX / "league.html").read_text(encoding="utf-8"))
+    again = json.loads(json.dumps(data["decklists"][0]))
+    # a different 60: swap the first main-deck card so the two lists are told apart
+    again["main_deck"][0]["card_attributes"]["card_name"] = "Island"
+    data["decklists"] = [data["decklists"][0], data["decklists"][1], again]
+    d = tmp_path / "bronze" / "mtgo" / "events" / site
+    d.mkdir(parents=True)
+    (d / "page.html").write_text("<html><script>\nwindow.MTGO.decklists.data = "
+                                 + json.dumps(data) + ";\n</script></html>", encoding="utf-8")
+    (d / "manifest.json").write_text(json.dumps({
+        "site_name": site, "status": "complete", "kind": "league", "day": "2026-11-01",
+        "fetched_at": "2026-11-09T00:00:00+00:00"}), encoding="utf-8")
+    return tmp_path, site
+
+
+def test_decklist_id_suffixes_repeats_only():
+    assert silver.decklist_id("s", "7") == "mtgo:s:7"
+    assert silver.decklist_id("s", "7", 1) == "mtgo:s:7"
+    assert silver.decklist_id("s", "7", 2) == "mtgo:s:7:2"
+    assert silver.decklist_id("s", "7", 3) == "mtgo:s:7:3"
+
+
+def test_repeated_loginid_is_its_own_row(tmp_path):
+    root, site = _league_with_repeat(tmp_path)
+    b = silver.build(root)
+    assert b.counts()["decklists"] == 3
+    ids = [d["decklist_id"] for d in b.decklists]
+    assert ids == [f"mtgo:{site}:2656041", f"mtgo:{site}:2822464", f"mtgo:{site}:2656041:2"]
+    assert [d["loginid"] for d in b.decklists] == ["2656041", "2822464", "2656041"]
+    assert len(set(ids)) == 3 and all(d["usable"] for d in b.decklists)
+    # the loader hands the classifier three 60-card decks, not one merged 120
+    silver.write_parquet(b, silver.silver_root(root))
+    decks = load_main_decks(root, source="mtgo")
+    assert sorted(decks) == sorted(ids)
+    assert all(sum(q for q, _ in v) == 60 for v in decks.values())
+    assert any(c == "Island" for _, c in decks[f"mtgo:{site}:2656041:2"])
+    assert not any(c == "Island" for _, c in decks[f"mtgo:{site}:2656041"])
+    assert set(load_deck_dates(root, source="mtgo")) == set(ids)
+    # the report names the event and the count
+    assert silver.repeat_events(b) == [{"day": "2026-11-01", "kind": "league", "site_name": site,
+                                        "lists": 3, "repeats": 1}]
+    text = silver.report(b)
+    assert "  3 decklist rows, 3 distinct decklist_id" in text
+    assert "MISMATCH" not in text
+    assert ("  1 lists in 1 events repeat a loginid already on the page "
+            "(decklist_id suffixed :2, :3, ...)") in text
+    row = next(ln for ln in text.splitlines() if ln.endswith(site) and "repeat" not in ln)
+    assert row.split() == ["2026-11-01", "league", "3", "1", site]
+
+
+def test_events_without_repeats_keep_plain_ids_and_bracket_join(mtgo_bronze):
+    b = silver.build(mtgo_bronze)
+    assert silver.repeat_events(b) == []
+    assert not any(d["decklist_id"].count(":") > 2 for d in b.decklists)
+    assert all(d["decklist_id"] == f"mtgo:{d['site_name']}:{d['loginid']}" for d in b.decklists)
+    text = silver.report(b)
+    assert "  9 decklist rows, 9 distinct decklist_id" in text
+    assert "  0 lists in 0 events repeat a loginid" in text
+    assert "repeats" not in text          # no table header when there is nothing
+    # a bracket player has one list, so decklist_a/b resolve to the plain id
+    by_id = {d["decklist_id"]: d for d in b.decklists}
+    joined = [m[k] for m in b.matches for k in ("decklist_a", "decklist_b") if m[k] in by_id]
+    assert joined, "the trimmed challenge fixture keeps one bracket player's list"
+    for m in b.matches:
+        for side in "ab":
+            if m[f"decklist_{side}"] in by_id:
+                assert by_id[m[f"decklist_{side}"]]["loginid"] == m[f"loginid_{side}"]
+
+
+def test_classifier_reconciliation_line(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "classify_decklists", Path(__file__).parent.parent / "scripts" / "classify_decklists.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    from mtgmeta.archetypes.loader import silver_list_counts
+
+    assert silver_list_counts(tmp_path, source="mtgo") == {"rows": 0, "usable": 0}
+    root, _ = _league_with_repeat(tmp_path)
+    b = silver.build(root)
+    b.decklists[1]["usable"] = False       # one short list: in silver, not loadable
+    silver.write_parquet(b, silver.silver_root(root))
+    counts = silver_list_counts(root, source="mtgo")
+    assert counts == {"rows": 3, "usable": 2}
+    loaded = len(load_main_decks(root, source="mtgo"))
+    assert mod.reconcile_line("mtgo", counts, loaded, loaded) == \
+        "mtgo: 3 rows in silver, 2 usable, 2 loaded, 2 classified"
+    assert mod.reconcile_line("mtgo", counts, 1, 1).endswith(
+        "2 usable, 1 loaded, 1 classified  <-- 1 usable lists did not reach the classifier")

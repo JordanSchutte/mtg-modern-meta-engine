@@ -204,12 +204,30 @@ not configuration.
 `gold/brief.py` (`scripts/build_brief.py`, last step of the watcher's gold
 build) writes a short markdown report for people rather than tables for
 queries: the forecast field and the model in words with its backtest score
-against the paper-only baseline; movers against last week's brief; the
-best-positioned decks (coverage ≥ 90%) and underplayed ones (forecast share
-< 3%, expected win rate > 52%); new MTGO bracket matches and matchup swings
-(pairs with ≥ 30 matches whose shrunk win rate moved ≥ 3 points); and data
-notes (paper lists this week vs last, MTGO events fetched, coverage flags).
-Every statistical term is explained where it first appears.
+against the paper-only baseline; the track record (below); movers against
+last week's brief; the best-positioned decks (coverage ≥ 90%) and underplayed
+ones (forecast share < 3%, expected win rate > 52%); new MTGO bracket matches
+and matchup swings (pairs with ≥ 30 matches whose shrunk win rate moved ≥ 3
+points); and data notes (paper lists this week vs last, MTGO events fetched,
+coverage flags). Every statistical term is explained where it first appears.
+
+**Track record** (section 2) is the out-of-sample counterpart to the
+backtest sentence in section 1: it reads
+`gold/melee/forecast/forecast_scores.parquet` (one row per recorded forecast
+scored against the paper weekend it was written for — `target_week,
+generated_at, model, forecast_lists, log_loss, tvd, baseline_log_loss,
+baseline_tvd, events`; `gold/scoring.py` writes it) and prints one sentence
+("N real weekends forecast and scored so far; the forecast beat the naive
+'same as last paper week' guess in K of them" — K counts log-loss wins among
+the rows that have a baseline, and the sentence says so when some don't) and
+a table of the latest `TRACK_RECORD_ROWS` (8) scored weekends, oldest first.
+While the file is missing or empty the section is exactly one line saying no
+real weekend has been scored yet and the backtest is the only evidence; that
+line is the point of the section until data exists, so the backtest never
+reads as a track record. The MCP `forecast()` result carries the latest
+scored row (or `null`) under the additive `track_record` key, read by path
+(`forecast.scores_path`) rather than through a `TABLES` view. The brief
+itself never scores anything.
 
 Output is `gold/melee/brief/brief-<target_week>.md`, one per forecast target
 week and overwritten within it (so a Monday brief and a Thursday refresh are

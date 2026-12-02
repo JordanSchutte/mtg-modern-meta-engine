@@ -361,12 +361,22 @@ def forecast(data_root: Path, top: int = 15) -> dict:
         select model, count(*) as weeks, avg(log_loss) as log_loss, avg(tvd) as tvd
         from forecast_backtest group by model order by log_loss limit 8
     """) if _has(con, "forecast_backtest") else []
+    # the latest out-of-sample score (gold/scoring.py writes the file; absent until a real
+    # weekend has been forecast and scored), read by path so it needs no view
+    from mtgmeta.gold.forecast import scores_path
+    scores = scores_path(data_root)
+    track = _rows(con, f"select * from '{scores.as_posix()}' order by target_week desc limit 1"
+                  ) if scores.exists() else []
     con.close()
     return {"target_week": field[0]["target_week"] if field else None,
             "model": field[0]["model"] if field else None,
             "field": field, "position": pos, "backtest_top": bt,
+            "track_record": track[0] if track else None,
             "note": "expected_wr weights the shrunk matchup matrix by the forecast field; "
-                    "matchup_coverage is the share of the field with a known matchup."}
+                    "matchup_coverage is the share of the field with a known matchup. "
+                    "track_record is the latest forecast scored out of sample against the "
+                    "paper weekend it was made for (log_loss/tvd beside baseline_* for "
+                    "'same as last paper week'), or null until one has been scored."}
 
 
 def recommend(data_root: Path, min_coverage: float = 0.6, min_matches: int = 100,

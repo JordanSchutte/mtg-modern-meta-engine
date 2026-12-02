@@ -119,7 +119,9 @@ def archetypes(period: str | None = None) -> list[str]:
 @safe
 def forecast(top: int = 15) -> dict:
     """Next weekend's forecast paper field (from Melee + MTGO history, model chosen by
-    backtest) and each archetype's expected win rate against it."""
+    backtest), each archetype's expected win rate against it, and track_record: the latest
+    past forecast scored out of sample against its real paper weekend (null until one
+    has been scored)."""
     return q.forecast(_root, top)
 
 
@@ -134,8 +136,9 @@ def recommend(min_coverage: float = 0.6, min_matches: int = 100, top: int = 5) -
 @server.tool()
 @safe
 def brief() -> dict:
-    """The latest weekly meta brief as markdown: forecast field and model, movers vs last
-    week, best-positioned and underplayed decks, matchup swings, data notes."""
+    """The latest weekly meta brief as markdown: forecast field and model, track record of
+    past forecasts, movers vs last week, best-positioned and underplayed decks, matchup
+    swings, data notes."""
     return q.brief(_root)
 
 

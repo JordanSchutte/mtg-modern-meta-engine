@@ -6,9 +6,11 @@ Melee watcher copies both to the ``reports`` branch and the MCP ``brief()``
 tool returns the latest one.
 
 Sections, in order: the forecast field for the coming weekend and the model
-behind it; movers against the previous week's brief; the best-positioned decks
-and the underplayed ones; what moved in the matchup matrix this week; and data
-notes (paper lists, MTGO events, coverage flags).
+behind it; the track record (how past forecasts scored against the weekends
+they were made for, from ``forecast_scores.parquet``); movers against the
+previous week's brief; the best-positioned decks and the underplayed ones;
+what moved in the matchup matrix this week; and data notes (paper lists, MTGO
+events, coverage flags).
 
 Two things need "last week": movers compare against the previous brief, whose
 forecast field is kept in a machine-readable comment at the end of its own
@@ -30,7 +32,7 @@ from pathlib import Path
 import duckdb
 
 from mtgmeta.gold import matrix
-from mtgmeta.gold.forecast import forecast_root, next_target_week
+from mtgmeta.gold.forecast import forecast_root, next_target_week, scores_path
 from mtgmeta.gold.matrix import gold_root
 from mtgmeta.silver.melee import silver_root as melee_root
 from mtgmeta.silver.mtgo import silver_root as mtgo_root
@@ -43,6 +45,7 @@ UNDERPLAYED_WR = 0.52       # ... with expected win rate above this = underplaye
 SWING_MIN_MATCHES = 30      # a pair needs this many matches for its swing to be reported
 SWING_POINTS = 3.0          # shrunk win-rate change (percentage points) that counts as a swing
 LOW_KNOWN_SHARE = 0.5       # an event with fewer known-known matches than this is flagged
+TRACK_RECORD_ROWS = 8       # scored weekends shown in the track record table (the latest ones)
 WEEK_DAYS = 7
 BASELINE_MODEL = "paper_last"
 MARKER = "mtgmeta-brief"    # the machine-readable comment that carries the forecast field
@@ -64,6 +67,7 @@ class BriefInputs:
     backtest: dict[str, dict] = dc_field(default_factory=dict)   # model -> {weeks, log_loss, tvd}
     field: list[dict] = dc_field(default_factory=list)           # field_forecast rows, by share
     position: list[dict] = dc_field(default_factory=list)       # position_forecast rows
+    scores: list[dict] = dc_field(default_factory=list)         # forecast_scores rows, by week
     previous_date: date | None = None
     previous_field: dict[str, float] = dc_field(default_factory=dict)
     matchups_now: list[dict] = dc_field(default_factory=list)   # latest period only
@@ -103,6 +107,9 @@ def load_forecast(data_root: Path, inputs: BriefInputs) -> None:
             select model, count(*) as weeks, avg(log_loss) as log_loss, avg(tvd) as tvd
             from '{(root / 'backtest.parquet').as_posix()}' group by model"""):
             inputs.backtest[r["model"]] = r
+    if _exists(scores_path(data_root)):
+        inputs.scores = _rows(con, f"select * from '{scores_path(data_root).as_posix()}' "
+                                   "order by target_week")
     con.close()
 
 
@@ -294,6 +301,15 @@ def describe_model(name: str | None) -> str:
     return name
 
 
+def track_record(scores: list[dict]) -> dict:
+    """The running record over the scored weekends: how many were scored, how many of
+    those had a baseline to compare against (an earlier paper week known when the forecast
+    was written), and in how many the forecast beat that baseline on log-loss."""
+    with_baseline = [r for r in scores if r.get("baseline_log_loss") is not None]
+    beat = sum(1 for r in with_baseline if r["log_loss"] < r["baseline_log_loss"])
+    return {"scored": len(scores), "with_baseline": len(with_baseline), "beat": beat}
+
+
 # -- rendering ---------------------------------------------------------------
 
 def _pct(x: float | None, digits: int = 1) -> str:
@@ -332,8 +348,12 @@ def render(inp: BriefInputs, top: int = 12) -> str:
                           _pct(f.get("mtgo_recent"))] for f in inp.field[:top]], "lrrr")
         lines.append("")
 
-    # 2. Movers
-    lines += ["## 2. Movers", ""]
+    # 2. Track record
+    lines += ["## 2. Track record", ""]
+    lines += _track_record_lines(inp.scores)
+
+    # 3. Movers
+    lines += ["## 3. Movers", ""]
     if not inp.field:
         lines += ["Nothing to compare: no forecast.", ""]
     elif inp.previous_date is None:
@@ -351,8 +371,8 @@ def render(inp: BriefInputs, top: int = 12) -> str:
                               _pts(m["delta"])] for m in mv], "lrrr")
             lines.append("")
 
-    # 3. Best positioned
-    lines += ["## 3. Best-positioned decks", ""]
+    # 4. Best positioned
+    lines += ["## 4. Best-positioned decks", ""]
     if not inp.position:
         lines += ["No position table yet.", ""]
     else:
@@ -384,8 +404,8 @@ def render(inp: BriefInputs, top: int = 12) -> str:
                          f"with expected win rate over {UNDERPLAYED_WR:.0%}).")
         lines.append("")
 
-    # 4. Matrix changes
-    lines += ["## 4. Matrix changes", ""]
+    # 5. Matrix changes
+    lines += ["## 5. Matrix changes", ""]
     if not inp.matchups_now:
         lines += ["No matchup matrix available.", ""]
     else:
@@ -406,8 +426,8 @@ def render(inp: BriefInputs, top: int = 12) -> str:
                             "lrrrr")
             lines.append("")
 
-    # 5. Data notes
-    lines += ["## 5. Data notes", ""]
+    # 6. Data notes
+    lines += ["## 6. Data notes", ""]
     delta = inp.paper_lists_this - inp.paper_lists_last
     lines.append(f"Paper: {inp.paper_lists_this} usable Melee lists from "
                  f"{len(inp.paper_events_this)} event(s) this week, against "
@@ -463,6 +483,47 @@ def _backtest_sentence(inp: BriefInputs) -> str:
     s += (". Log-loss measures how surprised the model was by the lists that actually showed up "
           "(lower is better; 0 would mean it called every list).")
     return s
+
+
+def _num(x: float | None, digits: int = 3) -> str:
+    return "–" if x is None else f"{x:.{digits}f}"
+
+
+def _track_record_lines(scores: list[dict], rows: int = TRACK_RECORD_ROWS) -> list[str]:
+    """Section 2: how the forecasts written before past weekends did against them.
+
+    The backtest in section 1 is in-sample (pretend-forecasts for past weeks, made today);
+    this is the out-of-sample record, and until a real weekend has been scored it says so
+    in one line rather than dressing the backtest up as evidence."""
+    if not scores:
+        return ["No real weekend has been forecast and scored yet; the backtest numbers above "
+                "are the only evidence.", ""]
+    rec = track_record(scores)
+    n, m, k = rec["scored"], rec["with_baseline"], rec["beat"]
+    s = (f"{n} real weekend{'s' if n != 1 else ''} forecast and scored so far; the forecast "
+         f"beat the naive \"same as last paper week\" guess in {k} of ")
+    s += "them." if m == n else (f"the {m} that had an earlier paper week to compare against.")
+    lines = [s, ""]
+    lines.append(
+        "Each forecast here was written before its weekend and scored once that weekend's "
+        "paper lists were in. Log-loss is how surprised the forecast was by the lists that "
+        "showed up (lower is better); TVD (total variation distance) is the share of the field "
+        "the forecast put on the wrong decks (0 = every share exactly right, 1 = nothing "
+        "right). \"Naive\" is the last paper week known when the forecast was written, "
+        "carried forward unchanged.")
+    lines.append("")
+    shown = scores[-rows:]
+    if len(scores) > rows:
+        lines += [f"Last {rows} scored weekends:", ""]
+    lines += _table(["Target week", "Model", "Paper lists", "Log-loss (forecast / naive)",
+                     "TVD (forecast / naive)"],
+                    [[str(r["target_week"]), f"`{r['model']}`" if r.get("model") else "–",
+                      str(r.get("forecast_lists") or 0),
+                      f"{_num(r['log_loss'])} / {_num(r.get('baseline_log_loss'))}",
+                      f"{_num(r['tvd'])} / {_num(r.get('baseline_tvd'))}"] for r in shown],
+                    "llrrr")
+    lines.append("")
+    return lines
 
 
 # -- output ------------------------------------------------------------------

@@ -60,6 +60,7 @@ MIN_PAPER_LISTS = 150   # a week needs this many paper lists to score a forecast
 MIN_HISTORY_WEEKS = 3
 EPS = 0.002             # smoothing so an unseen archetype is not an infinite loss
 HISTORY_DIR = "field_forecast"   # gold/melee/forecast/field_forecast/<target_week>.parquet
+SCORES_FILE = "forecast_scores.parquet"   # each recorded forecast scored against its paper week
 
 Series = dict[date, Counter]   # week Monday -> archetype -> lists (or weight)
 RESULT_WEIGHTS = {"top8": 3.0, "top16": 2.0, "tournament": 1.0, "league": 0.5}
@@ -360,6 +361,13 @@ def history_root(data_root: Path) -> Path:
 
 def history_path(data_root: Path, target_week: str) -> Path:
     return history_root(data_root) / f"{target_week}.parquet"
+
+
+def scores_path(data_root: Path) -> Path:
+    """The out-of-sample track record (``gold/scoring.py``): one row per recorded forecast
+    scored against the paper week it was made for — ``target_week, generated_at, model,
+    forecast_lists, log_loss, tvd, baseline_log_loss, baseline_tvd, events``."""
+    return forecast_root(data_root) / SCORES_FILE
 
 
 def _write_parquet(rows: list[dict], path: Path) -> Path:

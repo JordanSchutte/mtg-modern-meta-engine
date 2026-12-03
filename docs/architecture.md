@@ -247,8 +247,32 @@ greyed rather than dropped (★ marks the markdown's best-positioned set); the
 forecast-field table draws share bars as plain `<div>` widths on one hue and
 one scale across its three share columns, with the value printed beside each
 bar. The MCP `brief()` tool gained an additive `html_path` key (the local file,
-or `null`). The matchup heatmap is the follow-up (#30). A hosted page is after
-1.0.
+or `null`). A hosted page is after 1.0.
+
+**The matchup heatmap (#30).** Section 4 of the page, "Matchups", is the
+current period's matrix as an inline `<svg>` (no chart library, nothing
+external): rows and columns are the top 12 archetypes by forecast share — the
+`matrix()` tool's cut — so a deck's row reads against the field it will meet;
+with no forecast the axes fall back to matches played in the period. The cell
+is `win_rate_shrunk` of row vs column from `BriefInputs.matchups_now` (the same
+rows the swings use; no new computation, no table), coloured on a diverging
+scale in 5-point bands: blue = row favoured, orange = row unfavoured, neutral
+grey within 2.5 points of 50%, the outer band open past ±17.5. Blue/orange is
+the colour-blind-safe diverging pair; the steps are derived in OKLab from the
+page's existing blue (`#257de0`) and the palette orange (`#f47230`) with the
+text ink kept at ≥ 5:1 (light) / ≥ 4.8:1 (dark) on every step, and dark mode
+is its own set of steps, not a flipped light one. Every cell prints the rate and
+the match count; cells under 20 matches (the tool's `min_matches`) are hatched
+and their text muted, so "no data" can never be mistaken for "even" — the
+number stays printed. Mirrors are the diagonal in neutral with a dash. A pair
+that never met is still a hatched cell ("no matches recorded"), never a hole.
+Each cell carries a `<title>` (the browser tooltip) with the raw record and the
+paper / MTGO split, because the one-matrix-with-a-`source`-column decision
+means a cell can be mostly MTGO top-8 results. Below the grid: a legend of the
+bands plus the hatched and mirror swatches, and the brief's shrinkage sentence.
+The grid is a fixed-size SVG inside the page's horizontal-scroll wrapper, so on
+a phone it scrolls rather than shrinking to unreadable. Matrix changes and Data
+notes became sections 5 and 6.
 
 ## Local refresh for the MCP server
 

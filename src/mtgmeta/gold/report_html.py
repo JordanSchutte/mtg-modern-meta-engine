@@ -16,6 +16,14 @@ Layout: single column that reads on a phone, tables scroll horizontally when
 they must, light and dark through ``prefers-color-scheme``. Share bars are
 plain ``<div>`` widths on one hue and one scale per table, with the value
 printed beside each bar in text (never only as a bar).
+
+The matchup matrix is an inline ``<svg>`` (no chart library): the top
+``MATRIX_TOP`` archetypes by forecast share, row vs column, cell colour = shrunk
+match win rate on a diverging blue (row favoured) / orange (row unfavoured)
+scale around a neutral grey 50%, in 5-point bands. Every cell prints its rate
+and match count; cells under ``MATRIX_MIN_MATCHES`` are hatched so "no data"
+never looks like "even"; the diagonal (mirrors) is neutral. Each cell carries a
+``<title>`` with the raw record and the paper / MTGO split.
 """
 
 from __future__ import annotations
@@ -29,19 +37,33 @@ from mtgmeta.gold.brief import BriefInputs
 
 TOP_FIELD = 12           # same cut as the markdown brief's forecast table
 TOP_SWINGS = 10
+MATRIX_TOP = 12          # archetypes on each axis of the heatmap (the matrix() tool's default)
+MATRIX_MIN_MATCHES = 20  # under this a cell is "no data", hatched (the matrix() tool's floor)
+HEAT_BAND = 0.05         # width of one colour band; the neutral band is 50% ± half of it
+HEAT_STEPS = 4           # bands per side: 4 x 5 points, so >= 67.5% / <= 32.5% is the pole
 
 # One hue for every bar (the dataviz palette's sequential blue, stepped per mode).
+# Heatmap: diverging blue <-> grey <-> orange, four OKLab steps per arm from the
+# neutral toward the palette's blue (#257de0) and orange (#f47230); each step keeps
+# the text ink at >= 5:1 (light) / >= 4.8:1 (dark), so the value stays readable on
+# every cell. Dark mode is its own set of steps against the dark surface, not a flip.
 CSS = """
 :root {
   color-scheme: light;
   --bg: #ffffff; --surface: #f4f4f4; --text: #191919; --muted: #666666;
   --line: #dddddd; --bar: #257de0; --track: #e6e6e6; --code: #f0f0f0;
+  --h0: #efefef; --hatch: #9a9a9a;
+  --hp1: #c5d9f4; --hp2: #9ac3f6; --hp3: #6fabf8; --hp4: #3d93f8;
+  --hn1: #f2cfc0; --hn2: #f1ae91; --hn3: #ed8b60; --hn4: #e76620;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
     --bg: #191919; --surface: #222222; --text: #efefef; --muted: #9c9c9c;
     --line: #3a3a3a; --bar: #338ced; --track: #2e2e2e; --code: #2a2a2a;
+    --h0: #383838; --hatch: #6a6a6a;
+    --hp1: #34455b; --hp2: #2d517e; --hp3: #205ca2; --hp4: #0067c8;
+    --hn1: #583c30; --hn2: #773e24; --hn3: #963d08; --hn4: #b63800;
   }
 }
 * { box-sizing: border-box; }
@@ -84,6 +106,36 @@ footer dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1
             margin: .5rem 0 0; }
 footer dt { font-weight: 600; }
 footer dd { margin: 0; }
+svg.heat { display: block; font-family: inherit; }
+svg.heat text { fill: var(--text); font-size: 12px; }
+svg.heat text.n { font-size: 10px; opacity: .8; }
+svg.heat text.col { font-size: 11px; }
+svg.heat .cell rect { rx: 2px; }
+svg.heat .cell:hover rect { stroke: var(--text); stroke-width: 1.5px; }
+svg.heat .hatch-bg { fill: var(--track); }
+svg.heat .hatch-line { stroke: var(--hatch); stroke-width: 1.5px; }
+svg.heat .nodata rect { fill: url(#nodata-hatch); }
+svg.heat .mirror rect { fill: var(--h0); }
+svg.heat .nodata text, svg.heat .mirror text { fill: var(--muted); }
+.sw.nodata { background: repeating-linear-gradient(45deg, var(--track) 0 3px,
+             var(--hatch) 3px 4.5px); }
+.c-0 { fill: var(--h0); background: var(--h0); }
+.c-p1 { fill: var(--hp1); background: var(--hp1); }
+.c-p2 { fill: var(--hp2); background: var(--hp2); }
+.c-p3 { fill: var(--hp3); background: var(--hp3); }
+.c-p4 { fill: var(--hp4); background: var(--hp4); }
+.c-n1 { fill: var(--hn1); background: var(--hn1); }
+.c-n2 { fill: var(--hn2); background: var(--hn2); }
+.c-n3 { fill: var(--hn3); background: var(--hn3); }
+.c-n4 { fill: var(--hn4); background: var(--hn4); }
+.legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end;
+          margin: .5rem 0; font-size: .8125rem; color: var(--muted); }
+.legend .scale { display: flex; flex-wrap: wrap; gap: 2px; align-items: flex-end; }
+.legend .step { display: flex; flex-direction: column; align-items: center; gap: .15rem;
+                min-width: 3.1rem; }
+.legend .sw { display: block; width: 100%; height: 14px; border-radius: 2px; }
+.legend .one { display: flex; align-items: center; gap: .35rem; }
+.legend .one .sw { width: 1.6rem; }
 """
 
 
@@ -216,8 +268,149 @@ def _position(position: list[dict]) -> list[str]:
     return out
 
 
+# -- the matchup heatmap -----------------------------------------------------------
+
+def heat_class(win_rate: float | None, matches: int, *, mirror: bool = False,
+               min_matches: int = MATRIX_MIN_MATCHES) -> str:
+    """The cell's class: ``mirror``, ``nodata`` (under ``min_matches``), or a colour band
+    ``c-0`` (within half a band of 50%), ``c-p1``..``c-p4`` (row favoured) or
+    ``c-n1``..``c-n4`` (row unfavoured), 5 points per band, the last band open-ended."""
+    if mirror:
+        return "mirror"
+    if win_rate is None or matches < min_matches:
+        return "nodata"
+    d = win_rate - 0.5
+    band = min(HEAT_STEPS, int((abs(d) + HEAT_BAND / 2) // HEAT_BAND))
+    if band == 0:
+        return "c-0"
+    return f"c-{'p' if d > 0 else 'n'}{band}"
+
+
+def matrix_order(matchups: list[dict], field: list[dict], top: int = MATRIX_TOP) -> list[str]:
+    """Archetypes on the heatmap's axes: the top ``top`` by forecast share, or — with no
+    forecast — the top by matches played in the period, so the page still has a matrix."""
+    if field:
+        return [f["archetype"] for f in field[:top]]
+    played: dict[str, int] = {}
+    for m in matchups:
+        if not m.get("is_mirror"):
+            played[m["archetype"]] = played.get(m["archetype"], 0) + m["matches"]
+    return sorted(played, key=lambda a: (-played[a], a))[:top]
+
+
+def _ellipsis(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def _cell_title(a: str, o: str, m: dict | None, mirror: bool,
+                min_matches: int = MATRIX_MIN_MATCHES) -> str:
+    n, mtgo = (m["matches"], m.get("mtgo_matches") or 0) if m else (0, 0)
+    split = (f"{n} matches: {n - mtgo} paper, {mtgo} MTGO" if m
+             else "no matches recorded this period")
+    if mirror:
+        return f"{a} mirror: counts 50% by definition; {split}"
+    if m is None:
+        return f"{a} vs {o}: {split}"
+    raw = m.get("win_rate")
+    wins = m.get("wins")
+    record = (f" ({wins:g} of {n} raw{', ' + _pct(raw) if raw is not None else ''})"
+              if wins is not None else "")
+    head = f"{a} vs {o}: {_pct(m['win_rate_shrunk'])} shrunk{record}; {split}"
+    return head + (f"; under {min_matches} matches, not enough to read" if n < min_matches
+                   else "")
+
+
+def _heatmap_svg(names: list[str], cell: dict[tuple[str, str], dict]) -> str:
+    """The grid as one <svg>: row labels left, rotated column labels on top, one <g
+    class="cell ..."> per pair with a <title>, a <rect> and the rate / match-count text."""
+    lw, cw, ch, pad = 170, 54, 38, 56               # label column, cell, right pad
+    longest = max((len(_ellipsis(x, 20)) for x in names), default=1)
+    th = 24 + int(longest * 6 * 0.82)               # header: 11px text rotated 55 degrees
+    n = len(names)
+    width, height = lw + cw * n + pad, th + ch * n + 4
+    parts = [f'<svg class="heat" viewBox="0 0 {width} {height}" width="{width}" '
+             f'height="{height}" role="img" aria-label="Matchup matrix: shrunk match win rate '
+             'of the row archetype against the column archetype">',
+             '<defs><pattern id="nodata-hatch" width="6" height="6" patternUnits="userSpaceOnUse"'
+             ' patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/>'
+             '<line class="hatch-line" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>']
+    for j, name in enumerate(names):
+        x = lw + cw * j + cw / 2 + 4
+        parts.append(f'<text class="col" x="{x:.0f}" y="{th - 8}" text-anchor="start" '
+                     f'transform="rotate(-55 {x:.0f} {th - 8})"><title>{escape(name)}</title>'
+                     f"{escape(_ellipsis(name, 20))}</text>")
+    for i, a in enumerate(names):
+        y = th + ch * i
+        parts.append(f'<text x="{lw - 10}" y="{y + ch / 2 + 4:.0f}" text-anchor="end">'
+                     f"<title>{escape(a)}</title>{escape(_ellipsis(a, 22))}</text>")
+        for j, o in enumerate(names):
+            x = lw + cw * j
+            m = cell.get((a, o))
+            mirror = a == o
+            cls = heat_class(m["win_rate_shrunk"] if m else None, m["matches"] if m else 0,
+                             mirror=mirror)
+            rate = ("—" if mirror else "–" if m is None else f"{m['win_rate_shrunk']:.0%}")
+            count = str(m["matches"]) if m else "0"
+            parts.append(
+                f'<g class="cell {cls}"><title>{escape(_cell_title(a, o, m, mirror))}</title>'
+                f'<rect x="{x + 1}" y="{y + 1}" width="{cw - 2}" height="{ch - 2}"/>'
+                f'<text x="{x + cw / 2:.0f}" y="{y + 17}" text-anchor="middle">{rate}</text>'
+                f'<text class="n" x="{x + cw / 2:.0f}" y="{y + 30}" text-anchor="middle">'
+                f"{count}</text></g>")
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _heat_legend() -> str:
+    def step(cls: str, label: str) -> str:
+        return f'<span class="step"><span class="sw {cls}"></span><span>{label}</span></span>'
+    half = HEAT_BAND / 2
+    steps = []
+    for k in range(HEAT_STEPS, 0, -1):             # unfavoured pole -> neutral -> favoured
+        lo, hi = 0.5 - half - HEAT_BAND * k, 0.5 - half - HEAT_BAND * (k - 1)
+        steps.append(step(f"c-n{k}", f"≤{_pct(hi)}" if k == HEAT_STEPS
+                          else f"{_pct(lo)}–{_pct(hi)}"))
+    steps.append(step("c-0", f"{_pct(0.5 - half)}–{_pct(0.5 + half)}"))
+    for k in range(1, HEAT_STEPS + 1):
+        lo, hi = 0.5 + half + HEAT_BAND * (k - 1), 0.5 + half + HEAT_BAND * k
+        steps.append(step(f"c-p{k}", f"≥{_pct(lo)}" if k == HEAT_STEPS
+                          else f"{_pct(lo)}–{_pct(hi)}"))
+    return ('<div class="legend"><span class="scale">' + "".join(steps) + "</span>"
+            '<span class="one"><span class="sw nodata"></span>'
+            f"no data (under {MATRIX_MIN_MATCHES} matches; the number is still printed)</span>"
+            '<span class="one"><span class="sw c-0"></span>mirror (the diagonal)</span></div>')
+
+
+def _matchups(inp: BriefInputs, field: list[dict]) -> list[str]:
+    out = ["<h2>4. Matchups</h2>"]
+    if not inp.matchups_now:
+        out.append("<p>No matchup matrix available.</p>")
+        return out
+    names = matrix_order(inp.matchups_now, field)
+    if not names:
+        out.append("<p>No matchup matrix available.</p>")
+        return out
+    cell = {(m["archetype"], m["opponent"]): m for m in inp.matchups_now}
+    order = ("by forecast share, so a deck's row reads against the field it will meet"
+             if field else "by matches played this period (no forecast to order by)")
+    out.append(f"<p>Shrunk match win rate of the <strong>row</strong> archetype against the "
+               f"<strong>column</strong> archetype, rules period <code>{escape(inp.period or '')}"
+               f"</code>, paper Swiss and MTGO top-8 matches together. The {len(names)} "
+               f"archetypes shown are ordered {order}; each cell prints the rate and the number "
+               "of matches behind it, and hovering a cell shows the raw record and how many of "
+               "its matches are paper and how many MTGO.</p>")
+    out.append(f'<div class="scroll">{_heatmap_svg(names, cell)}</div>')
+    out.append(_heat_legend())
+    out.append('<p class="muted small">Win rates are <em>shrunk</em>: pulled toward 50% by ten '
+               "imaginary even matches, so a 3–0 record doesn't read as 100%. Blue is the row "
+               "favoured, orange the row unfavoured, grey within 2.5 points of even; hatched "
+               f"cells have fewer than {MATRIX_MIN_MATCHES} matches and should not be read as "
+               "a rate at all.</p>")
+    return out
+
+
 def _matrix_changes(inp: BriefInputs) -> list[str]:
-    out = ["<h2>4. Matrix changes</h2>"]
+    out = ["<h2>5. Matrix changes</h2>"]
     if not inp.matchups_now:
         out.append("<p>No matchup matrix available.</p>")
         return out
@@ -239,7 +432,7 @@ def _matrix_changes(inp: BriefInputs) -> list[str]:
 
 
 def _data_notes(inp: BriefInputs) -> list[str]:
-    out = ["<h2>5. Data notes</h2>"]
+    out = ["<h2>6. Data notes</h2>"]
     delta = inp.paper_lists_this - inp.paper_lists_last
     out.append(f"<p>Paper: {inp.paper_lists_this} usable Melee lists from "
                f"{len(inp.paper_events_this)} event(s) this week, against "
@@ -289,7 +482,8 @@ def render(inputs: BriefInputs, position: list[dict], field: list[dict]) -> str:
     can hand in a cut of either without touching the inputs.
     """
     body = (_header(inputs) + _forecast_field(inputs, field) + _movers(inputs, field)
-            + _position(position) + _matrix_changes(inputs) + _data_notes(inputs))
+            + _position(position) + _matchups(inputs, field) + _matrix_changes(inputs)
+            + _data_notes(inputs))
     title = f"Modern meta brief — week of {inputs.target_week.isoformat()}"
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"

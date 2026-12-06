@@ -75,33 +75,33 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 10346 lists
 
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
-rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19678 lists
-19678 lists classified; 362 unclassified (1.8%)
-   1944   9.9%  Energy  [Boros Energy 1646, Azorius Energy 298]
+rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19742 lists
+19742 lists classified; 362 unclassified (1.8%)
+   1952   9.9%  Energy  [Boros Energy 1654, Azorius Energy 298]
    1767   9.0%  Broodscale Combo
-   1576   8.0%  Reanimator  [Esper Goryo's 970, Grixis Reanimator 470, Esper Reanimator 81, Mono-Black Reanimator 55]
-   1444   7.3%  Izzet Prowess
-   1199   6.1%  Affinity  [Affinity 1171, Classic Affinity 28]
-   1085   5.5%  Eldrazi Tron  [Eldrazi Tron 1008, Emrakul Tron 55, Breach Tron 22]
-    890   4.5%  Azorius Control  [Scepter Control 620, Teferi Control 146, Snapcaster Control 94, Miracles 30]
-    814   4.1%  Blink  [Esper Blink 712, Jeskai Blink 102]
-    737   3.7%  Phoenix  [Rakdos Phoenix 610, Darklight Phoenix 127]
-    689   3.5%  Ruby Storm
-    628   3.2%  Amulet Titan
-    575   2.9%  Dimir Midrange
+   1579   8.0%  Reanimator  [Esper Goryo's 970, Grixis Reanimator 473, Esper Reanimator 81, Mono-Black Reanimator 55]
+   1449   7.3%  Izzet Prowess
+   1202   6.1%  Affinity  [Affinity 1174, Classic Affinity 28]
+   1088   5.5%  Eldrazi Tron  [Eldrazi Tron 1010, Emrakul Tron 55, Breach Tron 23]
+    895   4.5%  Azorius Control  [Scepter Control 622, Teferi Control 146, Snapcaster Control 97, Miracles 30]
+    816   4.1%  Blink  [Esper Blink 714, Jeskai Blink 102]
+    741   3.8%  Phoenix  [Rakdos Phoenix 614, Darklight Phoenix 127]
+    692   3.5%  Ruby Storm
+    636   3.2%  Amulet Titan
+    578   2.9%  Dimir Midrange
     564   2.9%  Domain Zoo
     554   2.8%  Devoted Druid
-    541   2.7%  Living End
-    514   2.6%  Ponza
+    544   2.8%  Living End
+    516   2.6%  Ponza
     349   1.8%  Fight Rigging
     331   1.7%  Hollow One
-    310   1.6%  Neobrand
-    310   1.6%  Grinding Station  [Grinding Station (Emry) 306, Grinding Station (Loki/Oswald) 4]
+    312   1.6%  Grinding Station  [Grinding Station (Emry) 308, Grinding Station (Loki/Oswald) 4]
+    311   1.6%  Neobrand
     270   1.4%  Necro  [Necro 247, Necro (Rite of Consumption) 23]
     255   1.3%  Green Tron
-    225   1.1%  Tameshi Belcher
-    196   1.0%  Samwise Combo
-    178   0.9%  Esper Midrange
+    227   1.1%  Tameshi Belcher
+    198   1.0%  Samwise Combo
+    180   0.9%  Esper Midrange
     163   0.8%  Burn
     154   0.8%  Yawgmoth
     134   0.7%  Ritual Oculus
@@ -109,9 +109,9 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19678 lists
     109   0.6%  Wizards
      84   0.4%  Izzet Murktide
      73   0.4%  Creativity
-     71   0.4%  Hammer
+     72   0.4%  Hammer
      64   0.3%  Ritual Omnath
-     62   0.3%  Eldrazi Aggro
+     63   0.3%  Eldrazi Aggro
      59   0.3%  Mill
      57   0.3%  Death's Shadow
      42   0.2%  Rhinos
@@ -119,7 +119,7 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19678 lists
      38   0.2%  Merfolk
      36   0.2%  Mono-Red Belcher
      36   0.2%  Dredge
-     25   0.1%  Nantuko Combo
+     26   0.1%  Nantuko Combo
       2   0.0%  Infect
 
 362 unclassified lists; most common non-land cards among them:

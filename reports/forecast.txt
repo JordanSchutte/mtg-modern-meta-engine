@@ -45,15 +45,15 @@ Field forecast
   Phoenix                   52.7%   100%    4.9%     956
   Tameshi Belcher           52.7%   100%    0.8%     812
   Azorius Control           52.6%   100%    6.9%    3850
-  Affinity                  51.9%   100%    6.2%    4422
+  Affinity                  51.9%   100%    6.2%    4423
   Grinding Station          50.6%   100%    1.8%     917
   Nantuko Combo             50.5%    91%    0.2%      92
   Ponza                     50.1%   100%    1.8%    1569
-  Energy                    50.1%   100%   10.2%    5100
+  Energy                    50.1%   100%   10.2%    5102
   Fight Rigging             50.0%   100%    0.7%    1670
   Blink                     50.0%   100%    6.2%    4819
-  Amulet Titan              49.8%   100%    5.0%    2236
-  Living End                49.8%   100%    2.5%    1549
+  Amulet Titan              49.9%   100%    5.0%    2239
+  Living End                49.8%   100%    2.5%    1550
   Domain Zoo                49.8%   100%    3.4%    2522
 
 wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-07.parquet

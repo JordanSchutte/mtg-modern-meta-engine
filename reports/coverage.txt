@@ -41,21 +41,21 @@ wrote 5 tables to data/silver/melee: events=32, matches=37864, decklists=10388, 
 MTGO events in bronze
   kind                   events  lists
   challenge-16               36   1057
-  challenge-32              154   4928
+  challenge-32              155   4960
   challenge-64              128   4096
   challenge-96               28    896
   last-chance                 8    256
-  league                    184   8864
+  league                    185   8893
   rc-qualifier                2     64
   rc-super-qualifier          4    128
   showcase-challenge          5    160
   showcase-qualifier          2     64
   3 events recorded without lists
   0 lists in 0 events are not usable (main deck under 60 cards)
-  2026-05-18 .. 2026-12-09
-wrote 4 tables to data/silver/mtgo: events=554, decklists=20513, decklist_cards=651994, matches=2503
+  2026-05-18 .. 2026-12-10
+wrote 4 tables to data/silver/mtgo: events=556, decklists=20574, decklist_cards=653929, matches=2510
 
-Events whose lists never published (as of 2026-12-10; Melee events 3+ days old with no usable lists or under 10% of players; MTGO events fetched empty)
+Events whose lists never published (as of 2026-12-11; Melee events 3+ days old with no usable lists or under 10% of players; MTGO events fetched empty)
   start           id players lists  name
   2026-11-01  469603     162     0  马年单淘赛2 / Year of the Horse Single-Elimination Ev
   day        kind                    mtgo event
@@ -63,4 +63,4 @@ Events whose lists never published (as of 2026-12-10; Melee events 3+ days old w
   2026-11-12 challenge-32            modern-challenge-32-2026-11-1212857015
   2026-11-03 challenge-64            modern-challenge-64-2026-11-0312857053
   1 Melee + 3 MTGO = 4 events without published lists
-Last paper event with >= 150 classified lists: 2026-10-17 MTG SEA Championship Final 2026-27 Round 1 (180 lists), 54 days ago
+Last paper event with >= 150 classified lists: 2026-10-17 MTG SEA Championship Final 2026-27 Round 1 (180 lists), 55 days ago

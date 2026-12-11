@@ -75,45 +75,45 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 10346 lists
 
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
-rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 20305 lists
-20305 lists classified; 386 unclassified (1.9%)
-   2032  10.0%  Energy  [Boros Energy 1730, Azorius Energy 302]
+rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 20366 lists
+20366 lists classified; 393 unclassified (1.9%)
+   2039  10.0%  Energy  [Boros Energy 1736, Azorius Energy 303]
    1773   8.7%  Broodscale Combo
-   1602   7.9%  Reanimator  [Esper Goryo's 981, Grixis Reanimator 483, Esper Reanimator 82, Mono-Black Reanimator 56]
-   1483   7.3%  Izzet Prowess
-   1246   6.1%  Affinity  [Affinity 1218, Classic Affinity 28]
-   1128   5.6%  Eldrazi Tron  [Eldrazi Tron 1047, Emrakul Tron 58, Breach Tron 23]
-    924   4.6%  Azorius Control  [Scepter Control 646, Teferi Control 148, Snapcaster Control 100, Miracles 30]
-    843   4.2%  Blink  [Esper Blink 739, Jeskai Blink 104]
-    783   3.9%  Phoenix  [Rakdos Phoenix 655, Darklight Phoenix 128]
-    723   3.6%  Ruby Storm
-    662   3.3%  Amulet Titan
-    608   3.0%  Dimir Midrange
-    570   2.8%  Domain Zoo
-    563   2.8%  Living End
-    559   2.8%  Devoted Druid
-    523   2.6%  Ponza
-    352   1.7%  Fight Rigging
+   1605   7.9%  Reanimator  [Esper Goryo's 984, Grixis Reanimator 483, Esper Reanimator 82, Mono-Black Reanimator 56]
+   1487   7.3%  Izzet Prowess
+   1251   6.1%  Affinity  [Affinity 1223, Classic Affinity 28]
+   1131   5.6%  Eldrazi Tron  [Eldrazi Tron 1049, Emrakul Tron 58, Breach Tron 24]
+    925   4.5%  Azorius Control  [Scepter Control 647, Teferi Control 148, Snapcaster Control 100, Miracles 30]
+    846   4.2%  Blink  [Esper Blink 742, Jeskai Blink 104]
+    784   3.8%  Phoenix  [Rakdos Phoenix 656, Darklight Phoenix 128]
+    727   3.6%  Ruby Storm
+    664   3.3%  Amulet Titan
+    610   3.0%  Dimir Midrange
+    571   2.8%  Domain Zoo
+    566   2.8%  Living End
+    559   2.7%  Devoted Druid
+    524   2.6%  Ponza
+    353   1.7%  Fight Rigging
     331   1.6%  Hollow One
-    322   1.6%  Grinding Station  [Grinding Station (Emry) 318, Grinding Station (Loki/Oswald) 4]
-    320   1.6%  Neobrand
-    278   1.4%  Necro  [Necro 255, Necro (Rite of Consumption) 23]
+    323   1.6%  Grinding Station  [Grinding Station (Emry) 319, Grinding Station (Loki/Oswald) 4]
+    321   1.6%  Neobrand
+    280   1.4%  Necro  [Necro 257, Necro (Rite of Consumption) 23]
     256   1.3%  Green Tron
     228   1.1%  Tameshi Belcher
     204   1.0%  Samwise Combo
-    198   1.0%  Esper Midrange
+    200   1.0%  Esper Midrange
     163   0.8%  Burn
-    155   0.8%  Yawgmoth
-    137   0.7%  Ritual Oculus
-    129   0.6%  Goyf Fling
+    156   0.8%  Yawgmoth
+    138   0.7%  Ritual Oculus
+    130   0.6%  Goyf Fling
     116   0.6%  Wizards
      84   0.4%  Izzet Murktide
      74   0.4%  Creativity
      72   0.4%  Hammer
-     69   0.3%  Eldrazi Aggro
-     67   0.3%  Ritual Omnath
-     61   0.3%  Mill
-     58   0.3%  Death's Shadow
+     70   0.3%  Eldrazi Aggro
+     68   0.3%  Ritual Omnath
+     62   0.3%  Mill
+     59   0.3%  Death's Shadow
      42   0.2%  Rhinos
      39   0.2%  Merfolk
      39   0.2%  Song of Creation
@@ -122,7 +122,7 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 20305 lists
      28   0.1%  Nantuko Combo
       2   0.0%  Infect
 
-386 unclassified lists; most common non-land cards among them:
+393 unclassified lists; most common non-land cards among them:
     56%  Thoughtseize
     47%  Fatal Push
     40%  Orcish Bowmasters
@@ -136,17 +136,17 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 20305 lists
     29%  Emperor of Bones
     27%  Thought-Knot Seer
     21%  Lightning Bolt
-    19%  Wrenn and Six
+    20%  Wrenn and Six
     14%  Green Sun's Zenith
-    13%  Solitude
+    14%  Solitude
     13%  Malevolent Rumble
     11%  Teferi, Time Raveler
     10%  Ragavan, Nimble Pilferer
-     9%  Leyline Binding
+    10%  Leyline Binding
      9%  Icetill Explorer
-     9%  Force of Negation
+     9%  Omnath, Locus of Creation
+     8%  Force of Negation
      8%  The Underworld Cookbook
-     8%  Omnath, Locus of Creation
      8%  Arboreal Grazer
 
 wrote data/silver/mtgo/decklist_archetypes.parquet

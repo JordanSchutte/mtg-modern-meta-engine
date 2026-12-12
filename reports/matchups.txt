@@ -1,12 +1,12 @@
 Archetypes, period 2026-05-18 (share of Swiss match slots; win rate vs the field, shrunk; position = share-weighted matchup win rate)
 archetype                   share  matches   win%        90% CI   pos
 Broodscale Combo            13.5%     8167  54.1%       53%–55% 54.1%
-Izzet Prowess               10.3%     6438  49.3%       48%–50% 49.2%
+Izzet Prowess               10.3%     6440  49.3%       48%–50% 49.2%
 Reanimator                   8.0%     5196  47.9%       47%–49% 47.7%
-Blink                        6.8%     4455  50.7%       49%–52% 50.8%
-Energy                       6.8%     4694  50.2%       49%–51% 50.0%
+Blink                        6.8%     4458  50.7%       49%–52% 50.9%
+Energy                       6.8%     4699  50.2%       49%–51% 50.0%
 Affinity                     6.1%     4095  51.5%       50%–53% 51.2%
-Azorius Control              5.3%     3572  53.2%       52%–55% 52.7%
+Azorius Control              5.3%     3574  53.2%       52%–55% 52.7%
 Eldrazi Tron                 4.5%     3067  46.3%       45%–48% 46.9%
 Devoted Druid                3.7%     2501  50.3%       49%–52% 49.9%
 Domain Zoo                   3.5%     2418  50.2%       49%–52% 49.6%
@@ -27,21 +27,21 @@ Green Tron                   0.7%      499  45.7%       42%–49% 45.7%
 Necro                        0.7%      473  44.4%       41%–48% 45.0%
 Ritual Oculus                0.6%      447  45.4%       41%–49% 45.4%
 Samwise Combo                0.5%      394  47.3%       43%–51% 48.6%
-Ritual Omnath                0.5%      336  50.9%       46%–55% 49.9%
+Ritual Omnath                0.5%      338  50.9%       46%–55% 49.9%
 Burn                         0.4%      317  44.6%       40%–49% 45.7%
 Mill                         0.4%      292  39.2%       34%–44% 43.3%
 
-unclassified share of match slots: 1.2%; matches using an imputed list: 2282 of 63795 (3.6%); from MTGO top-8 brackets: 4468 (7.0%)
+unclassified share of match slots: 1.2%; matches using an imputed list: 2282 of 63809 (3.6%); from MTGO top-8 brackets: 4482 (7.0%)
 
 Matchups, period 2026-05-18: shrunk match win rate of row vs column (blank = under 20 matches); share and position per row
                       Broodscal Izzet Pro Reanimato     Blink    Energy  Affinity Azorius C Eldrazi T Devoted D Domain Zo Amulet Ti Dimir Mid
 Broodscale Combo              —      53%       57%       54%       48%       62%       44%       62%       47%       51%       48%       63%    share 13.5%  pos 54%  n=8167
-Izzet Prowess              47%          —      48%       48%       56%       43%       50%       42%       66%       44%       38%       58%    share 10.3%  pos 49%  n=6438
+Izzet Prowess              47%          —      48%       48%       56%       43%       50%       42%       66%       44%       38%       58%    share 10.3%  pos 49%  n=6440
 Reanimator                 43%       52%          —      39%       54%       41%       48%       41%       48%       54%       52%       43%    share  8.0%  pos 48%  n=5196
-Blink                      46%       52%       61%          —      49%       43%       44%       47%       68%       57%       53%       61%    share  6.8%  pos 51%  n=4455
-Energy                     52%       44%       46%       51%          —      45%       54%       54%       58%       51%       50%       45%    share  6.8%  pos 50%  n=4694
+Blink                      46%       52%       61%          —      49%       43%       44%       47%       68%       57%       53%       61%    share  6.8%  pos 51%  n=4458
+Energy                     52%       44%       46%       51%          —      45%       54%       54%       58%       51%       50%       45%    share  6.8%  pos 50%  n=4699
 Affinity                   38%       57%       59%       57%       55%          —      54%       51%       45%       53%       43%       62%    share  6.1%  pos 51%  n=4095
-Azorius Control            56%       50%       52%       56%       46%       46%          —      53%       50%       44%       60%       40%    share  5.3%  pos 53%  n=3572
+Azorius Control            56%       50%       52%       56%       46%       46%          —      53%       50%       44%       60%       40%    share  5.3%  pos 53%  n=3574
 Eldrazi Tron               38%       58%       59%       53%       46%       49%       47%          —      32%       43%       30%       55%    share  4.5%  pos 47%  n=3067
 Devoted Druid              53%       34%       52%       32%       42%       55%       50%       68%          —      56%       65%       55%    share  3.7%  pos 50%  n=2501
 Domain Zoo                 49%       56%       46%       43%       49%       47%       56%       57%       44%          —      42%       44%    share  3.5%  pos 50%  n=2418

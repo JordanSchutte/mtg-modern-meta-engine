@@ -22,38 +22,38 @@ Field forecast
 
   forecast field for week of 2026-12-14 (blend(0.5,1,1)):
   archetype                 share  paper 2w  mtgo 2w  results 2w
-  Energy                    11.1%      0.0%    14.3%       14.5%
-  Izzet Prowess              8.2%      0.0%     5.9%        6.9%
-  Broodscale Combo           8.1%      0.0%     1.0%        1.2%
-  Eldrazi Tron               6.5%      0.0%     7.8%        7.1%
-  Blink                      6.3%      0.0%     4.9%        5.1%
-  Affinity                   6.2%      0.0%     7.3%        8.1%
-  Azorius Control            6.0%      0.0%     5.6%        6.4%
-  Phoenix                    5.1%      0.0%     7.3%        7.3%
-  Reanimator                 4.9%      0.0%     6.1%        5.2%
-  Dimir Midrange             4.1%      0.0%     5.1%        5.0%
-  Ruby Storm                 4.0%      0.0%     4.9%        6.1%
-  Amulet Titan               3.7%      0.0%     5.6%        5.7%
-  Domain Zoo                 3.1%      0.0%     1.1%        1.1%
-  Living End                 2.9%      0.0%     3.5%        2.8%
-  Esper Midrange             2.0%      0.0%     2.8%        3.3%
+  Energy                    11.5%      0.0%    14.8%       14.9%
+  Broodscale Combo           8.3%      0.0%     1.0%        1.0%
+  Izzet Prowess              7.7%      0.0%     5.5%        6.2%
+  Azorius Control            6.6%      0.0%     6.0%        7.0%
+  Eldrazi Tron               6.5%      0.0%     8.0%        7.5%
+  Affinity                   6.2%      0.0%     7.4%        7.9%
+  Blink                      5.6%      0.0%     4.4%        4.4%
+  Reanimator                 5.1%      0.0%     6.1%        5.3%
+  Phoenix                    4.7%      0.0%     7.0%        7.0%
+  Dimir Midrange             4.3%      0.0%     5.5%        5.5%
+  Amulet Titan               3.9%      0.0%     5.6%        5.8%
+  Ruby Storm                 3.8%      0.0%     4.8%        5.6%
+  Domain Zoo                 3.4%      0.0%     1.4%        1.2%
+  Living End                 2.8%      0.0%     3.6%        3.0%
+  Devoted Druid              1.9%      0.0%     0.8%        0.8%
 
   position against that field (expected match win rate, shrunk matrix):
   archetype                exp WR  cover fcst sh matches
-  Broodscale Combo          53.7%   100%    8.1%    9677
-  Tameshi Belcher           52.7%    99%    0.7%     812
-  Creativity                52.6%    93%    0.3%     161
-  Phoenix                   52.5%   100%    5.1%     956
-  Azorius Control           52.2%   100%    6.0%    3852
-  Affinity                  52.1%   100%    6.2%    4423
-  Nantuko Combo             50.6%    91%    0.3%      92
-  Ponza                     50.5%   100%    1.6%    1569
-  Grinding Station          50.4%   100%    1.0%     917
-  Energy                    50.2%   100%   11.1%    5107
-  Fight Rigging             50.1%   100%    0.9%    1670
-  Amulet Titan              50.1%   100%    3.7%    2239
-  Blink                     50.0%   100%    6.3%    4822
-  Domain Zoo                49.8%   100%    3.1%    2522
-  Living End                49.7%   100%    2.9%    1550
+  Broodscale Combo          53.6%   100%    8.3%    9677
+  Tameshi Belcher           52.8%    99%    1.0%     816
+  Creativity                52.4%    94%    0.4%     162
+  Phoenix                   52.4%   100%    4.7%     960
+  Affinity                  52.2%   100%    6.2%    4429
+  Azorius Control           51.9%   100%    6.6%    3859
+  Grinding Station          50.6%   100%    1.0%     920
+  Nantuko Combo             50.6%    91%    0.2%      92
+  Energy                    50.2%   100%   11.5%    5114
+  Fight Rigging             50.2%   100%    0.8%    1670
+  Ponza                     50.1%   100%    1.6%    1569
+  Amulet Titan              50.0%   100%    3.9%    2245
+  Blink                     50.0%   100%    5.6%    4822
+  Devoted Druid             49.8%   100%    1.9%    2603
+  Domain Zoo                49.8%   100%    3.4%    2522
 
 wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-14.parquet

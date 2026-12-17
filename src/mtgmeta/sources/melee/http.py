@@ -4,7 +4,8 @@ Rules it enforces:
 
 * one request at a time, at least ``interval`` seconds apart (2 s floor);
 * exponential backoff on HTTP 429, and a hard stop after ``max_429`` in a row;
-* a short retry on transient 5xx/network errors;
+* a short retry on transient 5xx/network errors, and a long one (30 s, 60 s,
+  120 s) on connect/read timeouts, which usually mean the site is struggling;
 * a browser User-Agent (Melee's WAF answers 403 to anything else), with the
   contact address carried in a ``From`` header instead.
 """
@@ -37,6 +38,12 @@ class RateLimitedError(RuntimeError):
     """Melee kept answering 429. The run stops rather than pushing harder."""
 
 
+# Waits before the 1st, 2nd, 3rd... retry of a request that timed out. A timeout
+# is the site (or the path to it) struggling, so the retries are spaced far
+# enough apart to let it recover; the last value repeats if max_retries is larger.
+TIMEOUT_BACKOFF = (30.0, 60.0, 120.0)
+
+
 class PoliteClient:
     def __init__(
         self,
@@ -49,12 +56,14 @@ class PoliteClient:
         sleep=time.sleep,
         clock=time.monotonic,
         base_url: str = BASE_URL,
+        timeout_backoff: tuple[float, ...] = TIMEOUT_BACKOFF,
     ) -> None:
         if not contact_email:
             raise ValueError("Set MELEE_CONTACT_EMAIL so requests identify who is making them.")
         self.interval = max(interval, MIN_MELEE_INTERVAL)
         self.max_429 = max_429
         self.max_retries = max_retries
+        self.timeout_backoff = tuple(timeout_backoff) or TIMEOUT_BACKOFF
         self._sleep = sleep
         self._clock = clock
         self._last: float | None = None
@@ -93,8 +102,13 @@ class PoliteClient:
                 failures += 1
                 if failures > self.max_retries:
                     raise
-                log.warning("network error on %s %s (%s); retrying", method, path, exc)
-                self._sleep(self.interval * 2**failures)
+                if isinstance(exc, httpx.TimeoutException):
+                    wait = self.timeout_backoff[min(failures, len(self.timeout_backoff)) - 1]
+                else:
+                    wait = self.interval * 2**failures
+                log.warning("network error on %s %s (%s); retry %d/%d in %.0fs",
+                            method, path, exc, failures, self.max_retries, wait)
+                self._sleep(wait)
                 continue
 
             if response.status_code == 429:

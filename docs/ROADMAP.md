@@ -33,6 +33,10 @@ itself running and reporting without anyone touching it.
 - CI, branch protection, nightly backlog worker, morning health check
 - Coverage flags (#7): events whose lists never published, and the
   "most recent paper week with ≥150 lists" indicator
+- Format-period rollover: runbook and `new_period.py` tests (#33), exercised
+  for the Nov 30 2026 B&R (#48, `modern-2026-11-30.yml`; Broodscale Combo
+  rule dropped by hand)
+- Docs current: architecture.md describes what runs (#32)
 
 ### Remaining for 1.0
 
@@ -53,12 +57,6 @@ itself running and reporting without anyone touching it.
    smallest *s* where expected WR ≤ 50% ("> 100%" if never). Reported next
    to expected WR in `position_forecast`, `recommend()` and the brief:
    "favored up to ~14% of the field." (Decided Nov 26, issue #31.)
-6. **Format-period rollover, exercised.** The next ban announcement:
-   `scripts/new_period.py` creates the new rules file, the matrix and
-   forecast pool by period correctly, the brief says which period it is on.
-   Write the runbook in docs/ before it happens; do it when it happens.
-7. **Docs current.** Remove the stale "Event-driven ingestion" (Kafka/Airflow)
-   section from `docs/architecture.md`; every section describes what runs.
 8. Ops: gzip bronze pages when the bucket passes ~5 GB. (The `mtgmeta-local`
    R2 token has been rotated — done.)
 

@@ -59,6 +59,23 @@ def _load_mtgo_main_decks(data_root: Path, since: str | None) -> dict[str, list[
     return decks
 
 
+def silver_list_counts(data_root: Path, fmt: str = "Modern", source: str = "melee",
+                       ) -> dict[str, int]:
+    """``{"rows": …, "usable": …}`` from the source's ``decklists`` table — rows of
+    the format and how many are ``usable``. Printed beside what ``load_main_decks``
+    returned so a list that reached silver but not the classifier is visible."""
+    root = (mtgo_root if source == "mtgo" else silver_root)(data_root)
+    path = root / "decklists.parquet"
+    if not path.exists():
+        return {"rows": 0, "usable": 0}
+    con = duckdb.connect()
+    rows, usable = con.execute(
+        f"select count(*), count(*) filter (where usable) from '{path.as_posix()}' "
+        "where format = ?", [fmt]).fetchone()
+    con.close()
+    return {"rows": int(rows), "usable": int(usable)}
+
+
 def load_deck_dates(data_root: Path, fmt: str = "Modern", source: str = "melee",
                     ) -> dict[str, str]:
     """``{decklist_id: 'YYYY-MM-DD'}`` — the date of the list's (first) event."""

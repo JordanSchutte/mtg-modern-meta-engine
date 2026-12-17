@@ -1,4 +1,5 @@
-"""The HTML report: rendered from the brief's own fixtures, self-contained, three tables."""
+"""The HTML report: rendered from the brief's own fixtures, self-contained, three tables
+and the matchup heatmap."""
 
 import re
 from datetime import date
@@ -100,6 +101,10 @@ def test_report_renders_the_fixture_with_three_tables_and_nothing_external(tmp_p
     assert html.count('class="fill"') == 6
     # the same numbers as the markdown brief, and the same wording for the model
     assert "59.0%" in html and "+9.0 pts" in html and "51 (+11)" in html
+    # the heatmap sits between the position table and the matrix changes
+    for heading in ("<h2>4. Matchups</h2>", "<h2>5. Matrix changes</h2>", "<h2>6. Data notes</h2>"):
+        assert heading in html
+    assert html.index("4. Matchups") < html.index("<svg") < html.index("5. Matrix changes")
     assert "<code>blend(0.5,1,1)</code> — 50% paper" in html
     assert "3.100 against 3.200 for the paper-only baseline (<code>paper_last</code>)" in html
     assert "<em>shrunk</em>" in html and "*shrunk*" not in html
@@ -168,3 +173,112 @@ def test_write_puts_the_html_beside_the_markdown_and_the_tools_find_it(tmp_path)
                     report_path=tmp_path / "elsewhere" / ls.REPORT_FILE)
     assert "report: none locally (gold/melee/brief/report.html missing)" in out
     assert "report:" not in ls.report({"gold": snap}, {"gold": snap}, "x", "x")  # as before
+
+
+# -- the matchup heatmap -----------------------------------------------------------
+
+CELL = re.compile(r'<g class="cell ([^"]+)"><title>([^<]*)</title>.*?</g>')
+
+
+def _cells(html: str) -> list[tuple[str, str, str]]:
+    """(class, title, inner svg) for every cell, in document order."""
+    return [(m.group(1), m.group(2), m.group(0)) for m in CELL.finditer(html)]
+
+
+def test_heat_class_bands_are_five_points_wide_and_thin_cells_are_nodata():
+    assert rh.heat_class(0.5, 100) == "c-0"
+    assert rh.heat_class(0.524, 100) == "c-0" and rh.heat_class(0.476, 100) == "c-0"
+    assert rh.heat_class(0.526, 100) == "c-p1" and rh.heat_class(0.474, 100) == "c-n1"
+    assert rh.heat_class(0.59, 51) == "c-p2" and rh.heat_class(0.41, 51) == "c-n2"
+    assert rh.heat_class(0.66, 30) == "c-p3" and rh.heat_class(0.70, 30) == "c-p4"
+    assert rh.heat_class(0.95, 500) == "c-p4" and rh.heat_class(0.05, 500) == "c-n4"
+    assert rh.heat_class(0.9, 19) == "nodata"          # one short of the floor
+    assert rh.heat_class(0.9, 20) == "c-p4"
+    assert rh.heat_class(None, 0) == "nodata"
+    assert rh.heat_class(0.5, 1000, mirror=True) == "mirror"
+
+
+def test_heatmap_from_the_fixture_has_two_by_two_cells_with_the_matrix_numbers(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)                                          # the svg tags balance too
+    cells = _cells(html)
+    assert len(cells) == 4                                # 2 archetypes -> 2 x 2
+    assert [c[0] for c in cells] == ["mirror", "c-p2", "c-n2", "mirror"]
+    # A vs B: (31 + 5) / 61 = 59%, 51 matches of which one is the MTGO bracket match
+    cls, title, svg = cells[1]
+    assert title == "A vs B: 59.0% shrunk (31 of 51 raw, 60.8%); 51 matches: 50 paper, 1 MTGO"
+    assert ">59%</text>" in svg and ">51</text>" in svg
+    assert "B vs A: 41.0% shrunk (20 of 51 raw, 39.2%); 51 matches: 50 paper, 1 MTGO" in html
+    # the diagonal: neutral, a dash, and the title says why
+    assert cells[0][1] == "A mirror: counts 50% by definition; no matches recorded this period"
+    assert ">—</text>" in cells[0][2]
+    # legend and the shrinkage sentence the brief uses
+    assert "pulled toward 50% by ten imaginary even matches" in html
+    assert "≤32.5%" in html and "47.5%–52.5%" in html and "≥67.5%" in html
+    assert 'id="nodata-hatch"' in html and "no data (under 20 matches" in html
+    # still nothing external, no script
+    assert not re.search(r"https?://", html) and "<script" not in html
+
+
+def _pair(a, o, n, wins, mtgo=0):
+    wr = (wins + 5) / (n + 10)
+    return [{"period": "p", "archetype": a, "opponent": o, "is_mirror": False, "matches": n,
+             "mtgo_matches": mtgo, "wins": wins, "win_rate": wins / n, "win_rate_shrunk": wr},
+            {"period": "p", "archetype": o, "opponent": a, "is_mirror": False, "matches": n,
+             "mtgo_matches": mtgo, "wins": n - wins, "win_rate": 1 - wins / n,
+             "win_rate_shrunk": 1 - wr}]
+
+
+def test_heatmap_shows_the_top_twelve_by_forecast_share_and_hatches_thin_cells():
+    names = [f"Deck {i:02d}" for i in range(14)]
+    field = [{"archetype": n, "share": 0.14 - 0.01 * i} for i, n in enumerate(names)]
+    rows = []
+    for i, a in enumerate(names):
+        rows.append({"period": "p", "archetype": a, "opponent": a, "is_mirror": True,
+                     "matches": 10, "mtgo_matches": 0, "wins": 5, "win_rate": 0.5,
+                     "win_rate_shrunk": 0.5})
+        for o in names[i + 1:]:
+            rows += _pair(a, o, 40, 30, mtgo=7)            # 35/50 = 70% -> c-p4
+    # Deck 00 vs Deck 01 is thin: 5 matches, replace the 40-match pair
+    rows = [r for r in rows if {r["archetype"], r["opponent"]} != {"Deck 00", "Deck 01"}]
+    rows += _pair("Deck 00", "Deck 01", 5, 5)
+    # Deck 13 (the 14th by share) never met Deck 12: no row at all
+    rows = [r for r in rows if {r["archetype"], r["opponent"]} != {"Deck 12", "Deck 13"}]
+
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        period="p", matchups_now=rows)
+    # order: forecast share, cut at 12 -> Deck 12 and Deck 13 are not shown
+    assert rh.matrix_order(rows, field) == names[:12]
+    html = rh.render(inp, [], field)
+    _parse(html)
+    cells = _cells(html)
+    assert len(cells) == 144
+    assert "Deck 12" not in html and "Deck 13" not in html
+    # the diagonal is every 13th cell, neutral
+    assert all(cells[k][0] == "mirror" for k in range(0, 144, 13))
+    assert sum(c[0] == "mirror" for c in cells) == 12
+    # Deck 00 vs Deck 01 (second cell of the first row) is thin: hatched, still numbered
+    cls, title, svg = cells[1]
+    assert cls == "nodata" and ">67%</text>" in svg and ">5</text>" in svg
+    assert title.endswith("; 5 matches: 5 paper, 0 MTGO; under 20 matches, not enough to read")
+    assert cells[12][0] == "nodata"                        # and its transpose
+    # every other off-diagonal cell is a strong favourite one way or the other
+    others = [c for k, c in enumerate(cells) if k % 13 and k not in (1, 12)]
+    assert {c[0] for c in others} == {"c-p4", "c-n4"}
+    assert "40 matches: 33 paper, 7 MTGO" in others[0][1]
+    assert "ordered by forecast share" in html
+
+    # Without a forecast the axes fall back to matches played, and a pair that never met
+    # is a cell too ("no matches recorded"), never a hole in the grid.
+    thin = [r for r in rows if r["archetype"] in ("Deck 12", "Deck 13", "Deck 00")
+            and r["opponent"] in ("Deck 12", "Deck 13", "Deck 00")]
+    assert rh.matrix_order(thin, []) == ["Deck 00", "Deck 12", "Deck 13"]   # 80, 40, 40 matches
+    inp.matchups_now = thin
+    html = rh.render(inp, [], [])
+    cells = _cells(html)
+    assert len(cells) == 9 and "ordered by matches played" in html
+    assert cells[5][1] == "Deck 12 vs Deck 13: no matches recorded this period"
+    assert cells[5][0] == "nodata" and ">–</text>" in cells[5][2] and ">0</text>" in cells[5][2]
+    assert rh.matrix_order([], []) == []

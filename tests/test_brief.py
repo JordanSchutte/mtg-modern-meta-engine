@@ -7,7 +7,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from mtgmeta.gold import brief as b
-from mtgmeta.gold.forecast import forecast_root
+from mtgmeta.gold.forecast import forecast_root, scores_path
 from mtgmeta.gold.matrix import gold_root
 from mtgmeta.mcp import queries as q
 from mtgmeta.silver.melee import silver_root as melee_root
@@ -134,9 +134,12 @@ def test_brief_end_to_end(tmp_path):
     assert inp.period == "2026-05-18"
     assert ("_Rules period: **2026-05-18** (`config/archetypes/modern-2026-05-18.yml`)"
             in text.split("## 1.")[0])                  # in the header, before section 1
-    for heading in ("## 1. Forecast field", "## 2. Movers", "## 3. Best-positioned decks",
-                    "## 4. Matrix changes", "## 5. Data notes"):
+    for heading in ("## 1. Forecast field", "## 2. Track record", "## 3. Movers",
+                    "## 4. Best-positioned decks", "## 5. Matrix changes", "## 6. Data notes"):
         assert heading in text
+    # 2: no forecast_scores.parquet yet -> the one honesty line, no table
+    assert "No real weekend has been forecast and scored yet" in text
+    assert "Log-loss (forecast / naive)" not in text
     # 1: model in words plus the baseline comparison, with log-loss explained
     assert "`blend(0.5,1,1)` — 50% paper" in text
     assert "3.100 against 3.200 for the paper-only baseline" in text
@@ -197,3 +200,70 @@ def test_rules_period_comes_from_classified_lists_when_the_matrix_cannot_build(t
     text, inp = b.run(tmp_path, today=TODAY)
     assert inp.period == "2026-05-18" and inp.matchups_now == []
     assert "_Rules period: **2026-05-18**" in text
+
+
+SCORES = [   # the forecast_scores.parquet columns, as gold/scoring.py writes them
+    {"target_week": "2026-11-02", "generated_at": "2026-10-29T17:00:00Z",
+     "model": "blend(0.5,1,1)", "forecast_lists": 210, "log_loss": 3.05, "tvd": 0.14,
+     "baseline_log_loss": 3.20, "baseline_tvd": 0.18, "events": 2},
+    {"target_week": "2026-11-09", "generated_at": "2026-11-05T17:00:00Z",
+     "model": "paper_ewma(2)", "forecast_lists": 180, "log_loss": 3.30, "tvd": 0.21,
+     "baseline_log_loss": None, "baseline_tvd": None, "events": 1}]
+
+
+def test_track_record_counts_only_weekends_with_a_baseline():
+    assert b.track_record(SCORES) == {"scored": 2, "with_baseline": 1, "beat": 1}
+    assert b.track_record([]) == {"scored": 0, "with_baseline": 0, "beat": 0}
+    worse = [dict(SCORES[0], log_loss=3.25)]
+    assert b.track_record(worse)["beat"] == 0
+
+
+def test_track_record_section_renders_from_the_scores_table(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    _write(scores_path(tmp_path), SCORES)
+    text, inp = b.run(tmp_path, today=TODAY)
+    assert [r["target_week"] for r in inp.scores] == ["2026-11-02", "2026-11-09"]
+    section = text.split("## 2. Track record")[1].split("## 3. Movers")[0]
+    assert ("2 real weekends forecast and scored so far; the forecast beat the naive "
+            "\"same as last paper week\" guess in 1 of the 1 that had an earlier paper week "
+            "to compare against." in section)
+    assert "TVD (total variation distance)" in section and "Log-loss is" in section
+    assert "| 2026-11-02 | `blend(0.5,1,1)` | 210 | 3.050 / 3.200 | 0.140 / 0.180 |" in section
+    assert "| 2026-11-09 | `paper_ewma(2)` | 180 | 3.300 / – | 0.210 / – |" in section
+    assert "No real weekend has been forecast and scored yet" not in section
+    # the rest of the brief is unchanged by the new section
+    assert "| A | 54.0% | 60.0% | 100% | 50 |" in text
+    assert b.read_marker(text)["field"] == {"A": 0.6, "B": 0.4}
+    # the MCP forecast() quotes the latest scored weekend
+    out = q.forecast(tmp_path)
+    assert out["track_record"]["target_week"] == "2026-11-09"
+    assert out["track_record"]["baseline_log_loss"] is None
+    assert out["track_record"]["model"] == "paper_ewma(2)"
+
+
+def test_track_record_says_so_when_nothing_is_scored_yet(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    assert q.forecast(tmp_path)["track_record"] is None        # file missing
+    text, _ = b.run(tmp_path, today=TODAY)
+    missing = text.split("## 2. Track record")[1].split("## 3. Movers")[0]
+    assert missing.strip() == ("No real weekend has been forecast and scored yet; the backtest "
+                               "numbers above are the only evidence.")
+    # an empty table (all columns, no rows) reads the same way
+    pq.write_table(pa.Table.from_pylist(SCORES).slice(0, 0), scores_path(tmp_path))
+    text, inp = b.run(tmp_path, today=TODAY)
+    assert inp.scores == []
+    assert text.split("## 2. Track record")[1].split("## 3. Movers")[0] == missing
+    assert q.forecast(tmp_path)["track_record"] is None
+
+
+def test_track_record_table_shows_only_the_latest_weekends(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    weeks = [date(2026, 8, 3) + timedelta(days=7 * i) for i in range(b.TRACK_RECORD_ROWS + 2)]
+    _write(scores_path(tmp_path), [dict(SCORES[0], target_week=w.isoformat()) for w in weeks])
+    text, _ = b.run(tmp_path, today=TODAY)
+    section = text.split("## 2. Track record")[1].split("## 3. Movers")[0]
+    assert f"{len(weeks)} real weekends forecast and scored so far" in section
+    assert f"in {len(weeks)} of them." in section
+    assert f"Last {b.TRACK_RECORD_ROWS} scored weekends:" in section
+    assert "| 2026-08-03 |" not in section and "| 2026-08-10 |" not in section
+    assert "| 2026-08-17 |" in section and f"| {weeks[-1].isoformat()} |" in section

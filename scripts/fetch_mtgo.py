@@ -35,8 +35,15 @@ def main() -> int:
     settings = Settings.from_env()
     client = PoliteClient(settings.melee_contact_email, interval=settings.melee_request_interval,
                           base_url=BASE_URL)
-    counts = mtgo.fetch_new(client, settings.data_root, args.since, args.max_events,
-                            args.budget_minutes, args.min_age_days)
+    try:
+        counts = mtgo.fetch_new(client, settings.data_root, args.since, args.max_events,
+                                args.budget_minutes, args.min_age_days)
+    except mtgo.IndexUnreachableError as exc:
+        # A site hiccup, not a failure: bronze is unchanged and the next run
+        # resumes from it. Two of these in a row is what the health check flags.
+        logging.warning("%s", exc)
+        print(f"MTGO: index unreachable, nothing fetched; requests made: {client.requests_made}")
+        return 0
     print(f"MTGO: {counts}; requests made: {client.requests_made}")
     return 0
 

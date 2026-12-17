@@ -14,6 +14,12 @@ retried on the next run; after ``MAX_ATTEMPTS``, or once the event is
 ``STALE_DAYS`` old (MTGO publishes within a day; an old event that still
 redirects to /decklists never had its lists published), it is recorded as empty
 so the run stops asking (the file stays, so the decision is reversible).
+
+A month index that cannot be read (mtgo.com timing out even after the client's
+long retries) is skipped with a warning; the other months still run. When no
+index at all could be read, ``discover`` raises ``IndexUnreachableError`` so
+the caller can report "nothing fetched" and exit clean — a day with nothing
+fetched is not a failure, and the next run resumes from the same bronze.
 """
 
 from __future__ import annotations
@@ -36,6 +42,10 @@ log = logging.getLogger(__name__)
 PARSER_VERSION = 1
 MAX_ATTEMPTS = 6
 STALE_DAYS = 7
+
+
+class IndexUnreachableError(RuntimeError):
+    """No month index could be read, so there is nothing to discover this run."""
 
 
 def bronze_root(data_root: Path) -> Path:
@@ -65,12 +75,24 @@ def _attempts(d: Path) -> list[dict]:
 
 def discover(client: PoliteClient, data_root: Path, since: date, until: date | None = None,
              ) -> list[EventRef]:
-    """Modern events on every month index from ``since`` to today, saving each index."""
+    """Modern events on every month index from ``since`` to today, saving each index.
+
+    A month whose index cannot be fetched (network error after the client's
+    retries) is skipped with a warning. Raises ``IndexUnreachableError`` if
+    that happened to every month, since then nothing can be discovered.
+    """
     until = until or datetime.now(UTC).date()
     refs: dict[str, EventRef] = {}
     today = until.isoformat()
-    for ym in months(since, until):
-        html = client.get_text(f"/decklists/{ym}")
+    wanted = months(since, until)
+    unread: list[str] = []
+    for ym in wanted:
+        try:
+            html = client.get_text(f"/decklists/{ym}")
+        except httpx.TransportError as exc:
+            log.warning("index %s unreachable (%s); skipping this month", ym, exc)
+            unread.append(ym)
+            continue
         out = bronze_root(data_root) / "index" / ym.replace("/", "-") / f"{today}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(html, encoding="utf-8")
@@ -78,6 +100,10 @@ def discover(client: PoliteClient, data_root: Path, since: date, until: date | N
         log.info("index %s: %d Modern events", ym, len(found))
         for r in found:
             refs[r.site_name] = r
+    if unread and len(unread) == len(wanted):
+        raise IndexUnreachableError(
+            f"no month index could be read ({', '.join(unread)}); nothing to discover"
+        )
     return sorted(refs.values(), key=lambda r: (r.day, r.site_name))
 
 

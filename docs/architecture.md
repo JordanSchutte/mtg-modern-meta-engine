@@ -91,7 +91,14 @@ each link (`modern-challenge-32-2026-11-07<id>`) gives kind, date and id.
 * `sources/mtgo/fetch.py` — `bronze/mtgo/events/<site_name>/{page.html,manifest.json}`,
   append-only; a page served before its lists land is logged in `attempts.json`
   and retried (recorded as `empty` after 6 tries or once the event is a week
-  old, reversibly)
+  old, reversibly). A month index that still times out after the client's
+  long retries (30 s, 60 s, 120 s — a timeout is the site struggling, so the
+  shared `PoliteClient` waits rather than hammering) is skipped with a
+  warning and the other months run; if *no* index could be read the script
+  prints "index unreachable, nothing fetched" and exits 0, because a day with
+  nothing fetched costs nothing (bronze is resumed next run) and the health
+  check already treats two failures in a row as the real signal. The 429 hard
+  stop is untouched.
 * `silver/mtgo.py` — `silver/mtgo/{events,decklists,decklist_cards,matches}`;
   the card table has the same shape as Melee's, so `classify_decklists.py` runs
   the same rules file over both sources (`silver/mtgo/decklist_archetypes`).

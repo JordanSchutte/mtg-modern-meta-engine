@@ -7,7 +7,8 @@ searches supersede clicks, a cookie modal blocks the mouse), so instead we:
 
 1. open the search page once in a headless browser (Playwright), which sets up
    the SignalR connection and the anti-forgery token, with geolocation denied
-   so results are global rather than sorted by distance;
+   so results are global rather than sorted by distance (if a cookie-consent
+   wall holds the hub back, accept it first);
 2. call ``searchHub.search`` ourselves for page 1, 2, 3, ... and read the
    structured JSON (ID, Name, StartDate, Players, StatusDescription, Tags).
 
@@ -20,9 +21,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from mtgmeta.contracts import ContractError, require
 
@@ -198,6 +201,55 @@ async ([pageNo, context, game, filters]) => {
 """
 
 
+_HUB_READY_JS = (
+    "() => window.$ && $.connection && $.connection.searchHub"
+    " && $.connection.hub.proxies && $.connection.hub.proxies.searchhub"
+)
+_FIRST_HUB_WAIT_MS = 5_000  # long enough for a page without a consent wall
+_HUB_WAIT_MS = 30_000
+_ACCEPT_ALL = re.compile(r"accept all", re.I)
+
+
+def _accept_cookie_consent(page) -> bool:
+    """Click the consent dialog's "Accept All Cookies" button, if there is one.
+
+    This is the one mouse action the dialog exists for (the old trap was
+    clicking "Show more" *behind* it). Returns True if something was clicked.
+    """
+    for locator in (page.get_by_role("button", name=_ACCEPT_ALL),
+                    # exact: the dialog's own prose quotes the button's label
+                    page.get_by_text("Accept All Cookies", exact=True)):
+        try:
+            target = locator.first
+            if target.count() and target.is_visible():
+                target.click(timeout=5_000)
+                return True
+        except Exception as exc:  # noqa: BLE001 - a failed click just means "try the next"
+            log.info("consent click failed (%s); trying the next match", exc)
+    log.info("no cookie-consent button found")
+    return False
+
+
+def _save_search_page(page, dump_dir: Path | None) -> Path | None:
+    """Keep the markup of a search page whose hub never came up, for diagnosis.
+
+    The watcher uploads ``data/discovery/`` as a run artifact, so the next
+    failure hands over the real page (consent-manager scripts, cookie names).
+    """
+    if dump_dir is None:
+        from mtgmeta.config import Settings
+        dump_dir = Settings.from_env().data_root / "discovery"
+    try:
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        path = dump_dir / f"search-page-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.html"
+        path.write_text(page.content(), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 - never mask the ContractError that follows
+        log.warning("could not save the search page: %s", exc)
+        return None
+    log.warning("saved the search page to %s", path)
+    return path
+
+
 def discover(
     since: datetime,
     min_players: int = 100,
@@ -208,11 +260,14 @@ def discover(
     page_wait_seconds: float = 2.5,
     headed: bool = True,
     known_ids: frozenset[int] = frozenset(),
+    dump_dir: Path | None = None,
 ) -> DiscoveryResult:
     """Page through Melee's search until past ``since``; return qualifying events.
 
     ``known_ids``: stop as soon as a page holds one of these ids (incremental
     scans; see ``first_known``). The date rule still applies as well.
+    ``dump_dir``: where the search page's HTML is saved if the hub never comes
+    up (default ``<DATA_ROOT>/discovery``).
     """
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
     from playwright.sync_api import sync_playwright
@@ -234,15 +289,19 @@ def discover(
         page = context.new_page()
         page.goto(url, wait_until="domcontentloaded")
         try:
-            page.wait_for_function(
-                "() => window.$ && $.connection && $.connection.searchHub"
-                " && $.connection.hub.proxies && $.connection.hub.proxies.searchhub",
-                timeout=30_000,
-            )
+            try:
+                page.wait_for_function(_HUB_READY_JS, timeout=_FIRST_HUB_WAIT_MS)
+            except PlaywrightTimeout:
+                # Since 2026-11-30 a cookie-consent wall holds the page's scripts
+                # (and so the hub) back until "Accept All Cookies" is clicked.
+                if _accept_cookie_consent(page):
+                    log.info("accepted the cookie-consent dialog; waiting for the hub again")
+                page.wait_for_function(_HUB_READY_JS, timeout=_HUB_WAIT_MS)
         except PlaywrightTimeout:
             # Say what we actually got: a firewall/challenge page looks very different.
             title = page.title()
             body = page.evaluate("() => (document.body && document.body.innerText) || ''")
+            _save_search_page(page, dump_dir)
             require(False, SOURCE, "search page never set up its SignalR searchHub",
                     f"{'headless' if not headed else 'headed'} browser got title={title!r}, "
                     f"body starts {body[:200]!r}")

@@ -76,27 +76,27 @@ melee: 10367 rows in silver, 10346 usable, 10346 loaded, 10346 classified
 
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
-rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 21045 lists
-21045 lists classified; 421 unclassified (2.0%)
-   2125  10.1%  Energy  [Boros Energy 1821, Azorius Energy 304]
+rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 21077 lists
+21077 lists classified; 422 unclassified (2.0%)
+   2132  10.1%  Energy  [Boros Energy 1828, Azorius Energy 304]
    1788   8.5%  Broodscale Combo
-   1639   7.8%  Reanimator  [Esper Goryo's 1003, Grixis Reanimator 497, Esper Reanimator 83, Mono-Black Reanimator 56]
-   1519   7.2%  Izzet Prowess
-   1295   6.2%  Affinity  [Affinity 1265, Classic Affinity 30]
-   1199   5.7%  Eldrazi Tron  [Eldrazi Tron 1114, Emrakul Tron 59, Breach Tron 26]
-    965   4.6%  Azorius Control  [Scepter Control 681, Teferi Control 150, Snapcaster Control 104, Miracles 30]
+   1643   7.8%  Reanimator  [Esper Goryo's 1006, Grixis Reanimator 498, Esper Reanimator 83, Mono-Black Reanimator 56]
+   1520   7.2%  Izzet Prowess
+   1297   6.2%  Affinity  [Affinity 1267, Classic Affinity 30]
+   1201   5.7%  Eldrazi Tron  [Eldrazi Tron 1116, Emrakul Tron 59, Breach Tron 26]
+    966   4.6%  Azorius Control  [Scepter Control 682, Teferi Control 150, Snapcaster Control 104, Miracles 30]
     875   4.2%  Blink  [Esper Blink 768, Jeskai Blink 107]
     826   3.9%  Phoenix  [Rakdos Phoenix 696, Darklight Phoenix 130]
-    760   3.6%  Ruby Storm
-    687   3.3%  Amulet Titan
-    649   3.1%  Dimir Midrange
+    763   3.6%  Ruby Storm
+    689   3.3%  Amulet Titan
+    653   3.1%  Dimir Midrange
     594   2.8%  Living End
-    584   2.8%  Domain Zoo
+    586   2.8%  Domain Zoo
     562   2.7%  Devoted Druid
     540   2.6%  Ponza
     356   1.7%  Fight Rigging
     339   1.6%  Hollow One
-    337   1.6%  Grinding Station  [Grinding Station (Emry) 333, Grinding Station (Loki/Oswald) 4]
+    338   1.6%  Grinding Station  [Grinding Station (Emry) 334, Grinding Station (Loki/Oswald) 4]
     331   1.6%  Neobrand
     293   1.4%  Necro  [Necro 270, Necro (Rite of Consumption) 23]
     258   1.2%  Green Tron
@@ -104,8 +104,8 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 21045 lists
     208   1.0%  Samwise Combo
     205   1.0%  Esper Midrange
     166   0.8%  Burn
-    160   0.8%  Yawgmoth
-    144   0.7%  Ritual Oculus
+    161   0.8%  Yawgmoth
+    145   0.7%  Ritual Oculus
     133   0.6%  Goyf Fling
     118   0.6%  Wizards
      85   0.4%  Izzet Murktide
@@ -122,9 +122,9 @@ rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 21045 lists
      36   0.2%  Dredge
      28   0.1%  Nantuko Combo
       2   0.0%  Infect
-mtgo: 21045 rows in silver, 21045 usable, 21045 loaded, 21045 classified
+mtgo: 21077 rows in silver, 21077 usable, 21077 loaded, 21077 classified
 
-421 unclassified lists; most common non-land cards among them:
+422 unclassified lists; most common non-land cards among them:
     55%  Thoughtseize
     45%  Fatal Push
     40%  Orcish Bowmasters
@@ -135,7 +135,7 @@ mtgo: 21045 rows in silver, 21045 usable, 21045 loaded, 21045 classified
     29%  Kozilek's Command
     29%  Shadowspear
     29%  Mishra's Bauble
-    29%  Emperor of Bones
+    28%  Emperor of Bones
     27%  Thought-Knot Seer
     21%  Lightning Bolt
     20%  Wrenn and Six
@@ -144,9 +144,9 @@ mtgo: 21045 rows in silver, 21045 usable, 21045 loaded, 21045 classified
     13%  Solitude
     11%  Teferi, Time Raveler
     10%  Icetill Explorer
-    10%  Ragavan, Nimble Pilferer
-     9%  Leyline Binding
+     9%  Ragavan, Nimble Pilferer
      9%  Arboreal Grazer
+     9%  Leyline Binding
      8%  The Underworld Cookbook
      8%  Mox Opal
      8%  Omnath, Locus of Creation

@@ -48,10 +48,10 @@ Field forecast
   Azorius Control           51.9%   100%    6.6%    3866
   Nantuko Combo             50.6%    91%    0.2%      92
   Grinding Station          50.5%   100%    1.0%     923
-  Energy                    50.2%   100%   11.5%    5121
+  Energy                    50.2%   100%   11.5%    5126
   Fight Rigging             50.2%   100%    0.8%    1670
   Ponza                     50.2%   100%    1.6%    1571
-  Amulet Titan              50.0%   100%    3.9%    2249
+  Amulet Titan              50.1%   100%    3.9%    2252
   Blink                     49.9%   100%    5.6%    4824
   Devoted Druid             49.8%   100%    1.9%    2603
   Domain Zoo                49.8%   100%    3.4%    2522

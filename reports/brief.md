@@ -10,18 +10,18 @@ Model: `blend(0.5,1,1)` — 50% paper (recent weeks weighted more, half-life 1 w
 
 | Archetype | Forecast share | Paper, last 2 wks | MTGO, last 2 wks |
 | --- | ---: | ---: | ---: |
-| Energy | 11.5% | 0.0% | 14.8% |
-| Broodscale Combo | 8.0% | 0.0% | 0.0% |
-| Izzet Prowess | 7.7% | 0.0% | 5.5% |
-| Eldrazi Tron | 6.8% | 0.0% | 9.0% |
-| Azorius Control | 6.6% | 0.0% | 6.0% |
-| Affinity | 6.2% | 0.0% | 7.4% |
-| Blink | 5.6% | 0.0% | 4.4% |
+| Energy | 16.1% | 0.0% | 14.8% |
+| Eldrazi Tron | 9.4% | 0.0% | 9.0% |
+| Affinity | 7.4% | 0.0% | 7.4% |
+| Phoenix | 7.0% | 0.0% | 7.1% |
+| Dimir Midrange | 6.5% | 0.0% | 5.5% |
+| Azorius Control | 5.7% | 0.0% | 6.0% |
+| Izzet Prowess | 5.1% | 0.0% | 5.5% |
 | Reanimator | 5.1% | 0.0% | 6.1% |
-| Phoenix | 4.8% | 0.0% | 7.1% |
-| Dimir Midrange | 4.3% | 0.0% | 5.5% |
-| Amulet Titan | 3.9% | 0.0% | 5.6% |
-| Ruby Storm | 3.8% | 0.0% | 4.8% |
+| Ruby Storm | 4.8% | 0.0% | 4.8% |
+| Amulet Titan | 4.5% | 0.0% | 5.6% |
+| Living End | 3.8% | 0.0% | 3.5% |
+| Blink | 3.8% | 0.0% | 4.4% |
 
 ## 2. Track record
 
@@ -29,21 +29,27 @@ No real weekend has been forecast and scored yet; the backtest numbers above are
 
 ## 3. Movers
 
-Compared with the brief for the week of 2026-12-07, archetypes whose forecast share moved by more than 1.5 points: none.
+Compared with the brief for the week of 2026-12-07, archetypes whose forecast share moved by more than 1.5 points:
+
+| Archetype | Now | Then | Change |
+| --- | ---: | ---: | ---: |
+| Broodscale Combo | 0.0% | 8.7% | -8.7 pts |
+| Energy | 16.1% | 10.2% | +5.9 pts |
+| Eldrazi Tron | 9.4% | 5.7% | +3.8 pts |
+| Dimir Midrange | 6.5% | 3.3% | +3.2 pts |
+| Izzet Prowess | 5.1% | 8.1% | -2.9 pts |
+| Blink | 3.8% | 6.2% | -2.4 pts |
+| Phoenix | 7.0% | 4.9% | +2.2 pts |
+| Devoted Druid | 0.3% | 2.4% | -2.0 pts |
+| Domain Zoo | 1.4% | 3.4% | -2.0 pts |
 
 ## 4. Best-positioned decks
 
-Expected win rate = the deck's matchup win rates weighted by the forecast field (a mirror counts 50%). Matchup win rates are *shrunk*: pulled toward 50% by ten imaginary even matches, so a 3–0 record doesn't read as 100%. Coverage is how much of the forecast field the deck has a known matchup against; decks below 90% coverage are left out.
+Expected win rate = the deck's matchup win rates weighted by the forecast field (a mirror counts 50%). Matchup win rates are *shrunk*: pulled toward 50% by ten imaginary even matches, so a 3–0 record doesn't read as 100%. Coverage is how much of the forecast field the deck has a known matchup against; decks below 90% coverage are left out. Favored up to ~X% of the field: the share at which the deck's expected win rate falls to 50% if every extra player on it is matched by one switching to a deck that beats it.
 
-| Archetype | Expected WR | Forecast share | Coverage | Matches |
-| --- | ---: | ---: | ---: | ---: |
-| Broodscale Combo | 53.7% | 8.0% | 100% | 9673 |
-| Tameshi Belcher | 52.8% | 1.0% | 99% | 812 |
-| Phoenix | 52.6% | 4.8% | 100% | 941 |
-| Creativity | 52.6% | 0.4% | 94% | 161 |
-| Affinity | 52.0% | 6.2% | 100% | 4397 |
+No deck reaches 90% coverage.
 
-Underplayed (forecast share under 3% but expected win rate over 52%): **Tameshi Belcher** (52.8% on 1.0% of the field, 812 matches); **Creativity** (52.6% on 0.4% of the field, 161 matches).
+No underplayed deck (forecast share under 3% with expected win rate over 52%).
 
 ## 5. Matrix changes
 
@@ -55,4 +61,4 @@ Matchups with at least 30 matches whose shrunk win rate moved 3 points or more o
 
 Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 18 event(s) fetched with 525 lists.
 
-<!-- mtgmeta-brief {"field": {"Affinity": 0.062331, "Amulet Titan": 0.039072, "Azorius Control": 0.065904, "Blink": 0.056414, "Broodscale Combo": 0.079998, "Burn": 0.001934, "Creativity": 0.004163, "Death's Shadow": 0.003018, "Devoted Druid": 0.019349, "Dimir Midrange": 0.043111, "Domain Zoo": 0.033765, "Dredge": 0.000978, "Eldrazi Aggro": 0.007124, "Eldrazi Tron": 0.067872, "Energy": 0.115093, "Esper Midrange": 0.018479, "Fight Rigging": 0.007687, "Goyf Fling": 0.009572, "Green Tron": 0.00523, "Grinding Station": 0.009525, "Hammer": 0.001773, "Hollow One": 0.003195, "Infect": 0.000238, "Izzet Murktide": 0.003315, "Izzet Prowess": 0.077493, "Living End": 0.027489, "Merfolk": 0.003358, "Mill": 0.003088, "Mono-Red Belcher": 0.001328, "Nantuko Combo": 0.001966, "Necro": 0.013501, "Neobrand": 0.012932, "Phoenix": 0.04783, "Ponza": 0.016396, "Reanimator": 0.051045, "Rhinos": 0.001504, "Ritual Oculus": 0.004624, "Ritual Omnath": 0.0122, "Ruby Storm": 0.03769, "Samwise Combo": 0.006981, "Song of Creation": 0.000592, "Tameshi Belcher": 0.00955, "Wizards": 0.003947, "Yawgmoth": 0.007346}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-14"} -->
+<!-- mtgmeta-brief {"field": {"Affinity": 0.073756, "Amulet Titan": 0.044597, "Azorius Control": 0.056604, "Blink": 0.037736, "Creativity": 0.005146, "Death's Shadow": 0.003431, "Devoted Druid": 0.003431, "Dimir Midrange": 0.06518, "Domain Zoo": 0.013722, "Eldrazi Aggro": 0.012007, "Eldrazi Tron": 0.09434, "Energy": 0.161235, "Esper Midrange": 0.025729, "Fight Rigging": 0.005146, "Goyf Fling": 0.013722, "Green Tron": 0.003431, "Grinding Station": 0.008576, "Hollow One": 0.001715, "Izzet Prowess": 0.051458, "Living End": 0.037736, "Merfolk": 0.003431, "Mill": 0.003431, "Nantuko Combo": 0.003431, "Necro": 0.020583, "Neobrand": 0.012007, "Phoenix": 0.070326, "Ponza": 0.018868, "Reanimator": 0.051458, "Rhinos": 0.001715, "Ritual Oculus": 0.003431, "Ritual Omnath": 0.017153, "Ruby Storm": 0.048027, "Samwise Combo": 0.008576, "Tameshi Belcher": 0.008576, "Wizards": 0.003431, "Yawgmoth": 0.006861}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-14"} -->

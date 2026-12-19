@@ -168,7 +168,16 @@ rows' `model` column and the run summary say so. The earlier design ("the
 field forecast is week-based and not period-aware; a dead deck's paper memory
 fades over the EWMA half-life") assumed paper keeps publishing; while paper
 is dark the half-life never runs, which is why the first post-ban briefs
-forecast a banned deck at 8%.
+forecast a banned deck at 8%. The reason it never runs: `paper_ewma`'s decay
+is *relative* — the weights `0.5 ** ((ago - 1) / h)` are normalised across
+the paper weeks it sees, so a lone stale paper week comes out at 100% of the
+paper side however old it is, and a blend then gives that side its full
+share. The period filter is what empties the paper side across a B&R; within
+a period only new paper moves it, and until
+[#50](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/50)
+(staleness-aware candidates) the brief tells the reader how old that paper is
+([#49](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/49),
+below) rather than the model correcting for it.
 
 `position_forecast` weights the current period's shrunk matchup matrix by the
 forecast field: each archetype's expected match win rate against the field it
@@ -333,7 +342,33 @@ last week's brief; the best-positioned decks (coverage ≥ 90%) and underplayed
 ones (forecast share < 3%, expected win rate > 52%); new MTGO bracket matches
 and matchup swings (pairs with ≥ 30 matches whose shrunk win rate moved ≥ 3
 points); and data notes (paper lists this week vs last, MTGO events fetched,
-coverage flags). Every statistical term is explained where it first appears.
+the paper-dark line — the most recent Melee event with ≥ 150 classified lists
+and how many days ago it was, from `silver/coverage.last_big_paper_event`,
+the same query as `reports/coverage.txt` and the MCP `coverage()` tool — and
+per-event flags for this week's paper events). Every statistical term is
+explained where it first appears.
+
+**Paper staleness** (section 1,
+[#49](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/49)).
+`describe_model` reads as if the paper weeks were recent, and the model cannot
+say otherwise (the relative decay, above), so the brief does. `BriefInputs`
+carries `paper_newest_week` / `paper_newest_lists`, read from the same series
+the model consumed (`forecast.load_series`, cut to the current rules period by
+`period_series` exactly as `forecast_field` cuts it, newest week strictly
+before the target week with any lists), so the brief reports what the model
+saw rather than what the events table holds. One pure helper,
+`paper_status_sentence`, renders in both the markdown and the page, in three
+states: the period has no paper week yet → "No paper event of the current
+rules period (from <start>) has published lists yet, so this forecast is the
+MTGO field alone (`<online model>`); paper blends back in as events publish",
+where the online model is the blend's own MTGO part (`_blend` returns it when
+paper is empty) or `mtgo_recent(2)` (the forecast's stand-in), whatever the
+rows' `model` column says; the newest paper week is more than
+`STALE_PAPER_WEEKS` (2, the "Paper, last 2 wks" window) before the target
+week → the week, its list count, its age in weeks and that it does not move
+until a paper event publishes ("effectively today's MTGO field plus October's
+paper field"); fresh paper, or an MTGO-only model → nothing. The marker JSON
+is unchanged.
 
 **Track record** (section 2) is the out-of-sample counterpart to the
 backtest sentence in section 1: it reads
@@ -377,8 +412,9 @@ latest, written by `brief.write` in the same step and pushed by the same
 `rclone copy data/gold`; nothing in the workflows changed. It is deliberately
 not a markdown-to-HTML conversion: both renderers read the dataclass and share
 the pure pieces (`movers`, `best_positioned`, `underplayed`, `swings`,
-`track_record`, `describe_model`, the backtest, position and track-record
-sentences), so the two outputs cannot drift apart. Everything is inline — one `<style>` block, no scripts,
+`track_record`, `describe_model`, the backtest, position, paper-status and
+track-record sentences, the paper-dark line), so the two outputs cannot drift
+apart. Everything is inline — one `<style>` block, no scripts,
 fonts, images or links out — because the file is opened from disk after
 `sync_local.py` (which prints its path) and will later be served from a
 bucket behind access control; a test asserts there is no `http(s)://` in the

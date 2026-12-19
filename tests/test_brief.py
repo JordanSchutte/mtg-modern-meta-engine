@@ -101,6 +101,9 @@ def _synthetic(root: Path, today: date, a_share: float) -> None:
     _write(o / "events.parquet", [
         {"site_name": "modern-challenge-32-x", "day": this.isoformat(), "status": "complete",
          "decklists": 32, "type": "TOURNAMENT", "kind": "challenge-32"}])
+    _write(o / "decklists.parquet", [
+        {"decklist_id": f"mtgo:modern-challenge-32-x:{i}", "site_name": "modern-challenge-32-x",
+         "day": this.isoformat(), "rank": i, "usable": True} for i in (1, 2)])
     _write(o / "decklist_archetypes.parquet", [
         {"decklist_id": "mtgo:modern-challenge-32-x:1", "archetype": "A", "rules_file": RULES},
         {"decklist_id": "mtgo:modern-challenge-32-x:2", "archetype": "B", "rules_file": RULES}])
@@ -185,6 +188,153 @@ def test_brief_end_to_end(tmp_path):
     out = q.brief(tmp_path)
     assert out["target_week"] == "2026-11-23" and out["markdown"] == text2
     assert "error" in q.brief(tmp_path / "nowhere")
+
+
+def test_fresh_paper_says_nothing_about_staleness(tmp_path):
+    """#49, state (c): the fixture's paper weeks are 10 and 3 days old, inside the
+    two-week window, so section 1 carries no staleness sentence; its events are far
+    under 150 lists, so there is no paper-dark line either."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    assert inp.paper_newest_week == date(2026, 11, 9) and inp.paper_newest_lists == 2
+    assert inp.paper_dark is None
+    assert b.paper_status_sentence(inp) is None
+    assert "anchored on the week of" not in text and "No paper event" not in text
+    assert "Most recent Melee event with" not in text
+    # half-life is explained where the model sentence first uses it
+    assert ("`blend(0.5,1,1)` — 50% paper (recent weeks weighted more, half-life 1 week(s): "
+            "the age at which a week's weight has halved) + 50% recent MTGO lists "
+            "(last 1 week(s))." in text)
+
+
+OLD_RULES, NEW_RULES = "modern-2026-05-18.yml", "modern-2026-11-30.yml"
+DARK_TODAY = date(2026, 12, 14)     # a Monday; target week 12-14, Saturday 12-19
+DARK_EVENT = date(2026, 10, 17)     # the last big paper event: week of 10-12, 58 days before
+PAPER_STALE = ("The paper side of this blend is anchored on the week of 2026-10-12 (181 lists), "
+               "the newest paper week with published lists, 9 weeks before the target weekend; "
+               "it does not move until a paper event publishes, so the forecast is effectively "
+               "today's MTGO field plus October's paper field.")
+PAPER_NONE = ("No paper event of the current rules period (from 2026-11-30) has published lists "
+              "yet, so this forecast is the MTGO field alone (`mtgo_recent(2)`); paper blends "
+              "back in as events publish.")
+PAPER_DARK = ("Most recent Melee event with ≥ 150 classified lists (the forecast's bar for a "
+              "paper week it can score): 2026-10-17 (MTG SEA Championship Final), 58 days ago.")
+
+
+def _paper_dark(root: Path, today: date, model: str, lists: int = 181) -> None:
+    """One big paper event on DARK_EVENT (``lists`` classified lists, every one in a
+    match), MTGO lists this week classified under the 11-30 rules, and a field forecast
+    under ``model`` whose paper columns are empty."""
+    m = melee_root(root)
+    _write(m / "events.parquet", [
+        {"tournament_id": 1, "start": f"{DARK_EVENT.isoformat()}T09:00:00",
+         "name": "MTG SEA Championship Final", "players_estimate": 300,
+         "modern_swiss_matches": lists, "modern_swiss_known": lists, "decklist_ids": lists,
+         "unusable_decklists": 0, "decklists_missing": 0}])
+    _write(m / "decklists.parquet", [
+        {"decklist_id": f"p{i}", "usable": True, "first_tournament_id": 1, "format": "Modern"}
+        for i in range(lists)])
+    _write(m / "decklist_archetypes.parquet", [
+        {"decklist_id": f"p{i}", "archetype": "AB"[i % 2], "rules_file": OLD_RULES}
+        for i in range(lists)])
+    _write(m / "matches.parquet", [
+        {"tournament_id": 1, "round_number": 1 + i // 90, "result": "win",
+         "winner_player_id": f"u{i}", "game_draws": 0, "player_a_id": f"u{i}",
+         "decklist_a": f"p{i}", "game_wins_a": 2, "player_b_id": f"u{(i + 1) % lists}",
+         "decklist_b": f"p{(i + 1) % lists}", "game_wins_b": 0, "is_swiss": True,
+         "format": "Modern"} for i in range(lists)])
+    o = mtgo_root(root)
+    day = (today - timedelta(days=3)).isoformat()
+    _write(o / "events.parquet", [
+        {"site_name": "modern-challenge-32-y", "day": day, "status": "complete",
+         "decklists": 32, "type": "TOURNAMENT", "kind": "challenge-32"}])
+    _write(o / "decklists.parquet", [
+        {"decklist_id": f"mtgo:modern-challenge-32-y:{i}", "site_name": "modern-challenge-32-y",
+         "day": day, "rank": i, "usable": True} for i in (1, 2)])
+    _write(o / "decklist_archetypes.parquet", [
+        {"decklist_id": f"mtgo:modern-challenge-32-y:{i}", "archetype": a, "rules_file": NEW_RULES}
+        for i, a in ((1, "A"), (2, "B"))])
+    target = b.next_target_week(today).isoformat()
+    _write(forecast_root(root) / "field_forecast.parquet", [
+        {"archetype": "A", "share": 0.55, "paper_recent": 0.0, "mtgo_recent": 0.5,
+         "model": model, "target_week": target},
+        {"archetype": "B", "share": 0.45, "paper_recent": 0.0, "mtgo_recent": 0.5,
+         "model": model, "target_week": target}])
+
+
+def _rules(folder: Path, *starts: str) -> Path:
+    folder.mkdir()
+    for start in starts:
+        (folder / f"modern-{start}.yml").write_text("format: Modern\nrules: []\n")
+    return folder
+
+
+def test_stale_paper_is_named_with_its_age_and_the_paper_dark_line(tmp_path):
+    """#49, state (b): the period still holds the October paper week, nine weeks before
+    the target week, so section 1 says what the blend's paper side rests on and the data
+    notes say when paper last published at scale; the marker JSON is unchanged."""
+    _paper_dark(tmp_path, DARK_TODAY, "blend(0.5,1,1)")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=_rules(tmp_path / "rules",
+                                                                     "2026-05-18"))
+    assert inp.period == "2026-05-18" and inp.target_week == date(2026, 12, 14)
+    assert inp.paper_newest_week == date(2026, 10, 12) and inp.paper_newest_lists == 181
+    assert inp.paper_dark["start"] == "2026-10-17" and inp.paper_dark["days_ago"] == 58
+    section = text.split("## 1. Forecast field")[1].split("## 2.")[0]
+    assert section.index("Model: `blend(0.5,1,1)`") < section.index(PAPER_STALE)
+    assert section.index(PAPER_STALE) < section.index("| Archetype |")
+    assert PAPER_DARK in text.split("## 6. Data notes")[1]
+    marker = b.read_marker(text)
+    assert set(marker) == {"target_week", "generated", "model", "period", "field"}
+    assert marker["field"] == {"A": 0.55, "B": 0.45} and marker["model"] == "blend(0.5,1,1)"
+
+
+def test_period_without_paper_says_the_field_is_mtgo_alone(tmp_path):
+    """#49, state (a), after #58: the 11-30 period has no paper week yet, so the newest
+    paper week is None whatever the events table holds, and section 1 says the field is
+    the MTGO field alone; the paper-dark line still dates the last big event."""
+    _paper_dark(tmp_path, DARK_TODAY, "mtgo_recent(2)")
+    rules = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=rules)
+    assert inp.period == "2026-11-30"
+    assert inp.paper_newest_week is None and inp.paper_newest_lists == 0
+    section = text.split("## 1. Forecast field")[1].split("## 2.")[0]
+    assert PAPER_NONE in section and "anchored on" not in section
+    assert PAPER_DARK in text.split("## 6. Data notes")[1]
+    # a blend whose paper side is empty is its online part (what _blend returns)
+    inp.model = "blend(0.5,1,1)"
+    assert "the MTGO field alone (`mtgo_recent(1)`)" in b.paper_status_sentence(inp)
+    inp.model = "blend_r(0.3,2,2)"
+    assert "the MTGO field alone (`mtgo_results(2)`)" in b.paper_status_sentence(inp)
+
+
+def test_paper_status_sentence_states():
+    inp = b.BriefInputs(today=DARK_TODAY, target_week=date(2026, 12, 14), since=date(2026, 12, 7),
+                        model="blend(0.5,1,1)", period="2026-05-18")
+    assert b.paper_status_sentence(inp).startswith("No paper event of the current rules period "
+                                                   "(from 2026-05-18) has published lists yet")
+    inp.period = None                                      # no rules folder, no paper at all
+    assert b.paper_status_sentence(inp).startswith("No paper event has published lists yet")
+    inp.paper_newest_week, inp.paper_newest_lists = date(2026, 11, 30), 160   # 2 weeks: fresh
+    assert b.paper_status_sentence(inp) is None
+    inp.paper_newest_week = date(2026, 11, 23)                               # 3 weeks: stale
+    assert b.paper_status_sentence(inp) == (
+        "The paper side of this blend is anchored on the week of 2026-11-23 (160 lists), the "
+        "newest paper week with published lists, 3 weeks before the target weekend; it does not "
+        "move until a paper event publishes, so the forecast is effectively today's MTGO field "
+        "plus November's paper field.")
+    inp.model = "paper_ewma(2)"
+    assert b.paper_status_sentence(inp).startswith("This paper-only forecast is anchored on")
+    assert b.paper_status_sentence(inp).endswith("so the forecast is effectively November's "
+                                                 "paper field.")
+    inp.model = "momentum(1,0.5)"
+    assert "nudged by today's MTGO" in b.paper_status_sentence(inp)
+    inp.model = "mtgo_recent(2)"                           # never reads paper: nothing to say
+    assert b.paper_status_sentence(inp) is None
+    inp.model = None
+    assert b.paper_status_sentence(inp) is None
+    assert b.online_component("paper_ewma(2)") == "mtgo_recent(2)"
+    assert b.online_component("mtgo_results(3)") == "mtgo_results(3)"
+    assert b.paper_dark_line(None) is None
 
 
 def test_brief_without_any_tables_still_renders(tmp_path):

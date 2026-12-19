@@ -3,10 +3,11 @@
 Rendered from the same ``BriefInputs`` the markdown brief is rendered from, so
 the two can never disagree: there is no markdown-to-HTML step, the numbers are
 read from the dataclass and the pure pieces in ``brief.py`` (movers, best
-positioned, underplayed, swings, the track record, the model, backtest and track
-record sentences) are reused. Sections follow the brief's order and numbering (1
-forecast field, 2 track record, 3 movers, 4 position); the page adds the matchup
-heatmap as section 5, so matrix changes and data notes are 6 and 7 here.
+positioned, underplayed, swings, the track record, the model, backtest, paper
+status and track record sentences, the paper-dark line) are reused. Sections
+follow the brief's order and numbering (1 forecast field, 2 track record, 3
+movers, 4 position); the page adds the matchup heatmap as section 5, so matrix
+changes and data notes are 6 and 7 here.
 
 Everything is inline — CSS in a ``<style>`` block, no scripts, no fonts, no
 images, no external reference of any kind — because the file is opened from
@@ -202,6 +203,9 @@ def _forecast_field(inp: BriefInputs, field: list[dict]) -> list[str]:
         return out
     out.append(f"<p>Model: <code>{escape(str(inp.model))}</code> — "
                f"{_t(b.describe_model(inp.model))}. {_t(b._backtest_sentence(inp))}</p>")
+    status = b.paper_status_sentence(inp)
+    if status:
+        out.append(f"<p>{_t(status)}</p>")
     shown = field[:TOP_FIELD]
     scale = max((v for f in shown for v in (f.get("share"), f.get("paper_recent"),
                                               f.get("mtgo_recent")) if v is not None), default=0)
@@ -473,6 +477,9 @@ def _data_notes(inp: BriefInputs) -> list[str]:
                f"{inp.paper_lists_last} last week ({delta:+d}). "
                f"MTGO: {inp.mtgo_events_this} event(s) fetched with "
                f"{inp.mtgo_lists_this} lists.</p>")
+    dark = b.paper_dark_line(inp.paper_dark)
+    if dark:
+        out.append(f"<p>{_t(dark)}</p>")
     if not inp.paper_events_this:
         return out
     rows = []

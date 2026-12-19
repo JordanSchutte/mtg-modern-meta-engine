@@ -12,7 +12,16 @@ behind it; the track record (how past forecasts scored against the weekends
 they were made for, from ``forecast_scores.parquet``); movers against the
 previous week's brief; the best-positioned decks and the underplayed ones;
 what moved in the matchup matrix this week; and data notes (paper lists, MTGO
-events, coverage flags).
+events, the last big paper event, coverage flags).
+
+Section 1 also says what the forecast's paper side rests on
+(``paper_status_sentence``): nothing while paper is fresh; the newest paper
+week the model saw, its list count and its age when that week is more than
+``STALE_PAPER_WEEKS`` before the target week; and, when the current rules
+period has no paper lists yet, that the field is the MTGO field alone. The
+model's own decay cannot say this: ``forecast.paper_ewma`` normalises its
+weights, so one stale week carries the paper side's full weight however old
+it is.
 
 Two things need "last week": movers compare against the previous brief, whose
 forecast field is kept in a machine-readable comment at the end of its own
@@ -35,15 +44,20 @@ import duckdb
 
 from mtgmeta.gold import matrix
 from mtgmeta.gold.forecast import (
+    FALLBACK_MODEL,
     RULES_DIR,
     SATURATION_NOTE,
     current_period,
     forecast_root,
     format_saturation,
+    load_series,
     next_target_week,
+    period_series,
+    period_start,
     scores_path,
 )
 from mtgmeta.gold.matrix import gold_root
+from mtgmeta.silver import coverage
 from mtgmeta.silver.melee import silver_root as melee_root
 from mtgmeta.silver.mtgo import silver_root as mtgo_root
 
@@ -56,6 +70,8 @@ SWING_MIN_MATCHES = 30      # a pair needs this many matches for its swing to be
 SWING_POINTS = 3.0          # shrunk win-rate change (percentage points) that counts as a swing
 LOW_KNOWN_SHARE = 0.5       # an event with fewer known-known matches than this is flagged
 TRACK_RECORD_ROWS = 8       # scored weekends shown in the track record table (the latest ones)
+STALE_PAPER_WEEKS = 2       # paper older than this (weeks before the target week) is called stale:
+#                             the "Paper, last 2 wks" column's window, beyond which it reads 0.0%
 WEEK_DAYS = 7
 BASELINE_MODEL = "paper_last"
 MARKER = "mtgmeta-brief"    # the machine-readable comment that carries the forecast field
@@ -89,6 +105,9 @@ class BriefInputs:
     paper_events_this: list[dict] = dc_field(default_factory=list)
     mtgo_events_this: int = 0
     mtgo_lists_this: int = 0
+    paper_newest_week: date | None = None         # newest paper week the model saw (this period,
+    paper_newest_lists: int = 0                   # before the target week) and its lists
+    paper_dark: dict | None = None                # coverage.last_big_paper_event row, if any
 
 
 def _exists(*paths: Path) -> bool:
@@ -207,6 +226,21 @@ def load_data_notes(data_root: Path, inputs: BriefInputs) -> None:
     con.close()
 
 
+def load_paper_status(data_root: Path, inputs: BriefInputs) -> None:
+    """What the forecast's paper side rests on, from the same series the model consumed
+    (``forecast.load_series``, cut to the current rules period as ``forecast_field``
+    cuts it): the newest paper week strictly before the target week with any lists,
+    and its list count — so the brief reports exactly what the model saw, not what the
+    events table holds. Plus coverage's last big paper event for the data notes."""
+    paper, _, _ = load_series(data_root)
+    paper, _ = period_series(paper, {}, period_start(inputs.period))
+    weeks = [(wk, sum(c.values())) for wk, c in paper.items()
+             if wk < inputs.target_week and sum(c.values())]
+    if weeks:
+        inputs.paper_newest_week, inputs.paper_newest_lists = max(weeks)
+    inputs.paper_dark = coverage.last_big_paper_event(data_root, inputs.today)
+
+
 def previous_brief(root: Path, before: date) -> tuple[date, dict[str, float]] | None:
     """The newest dated brief for a target week before ``before``, with its forecast field."""
     best: tuple[date, Path] | None = None
@@ -247,6 +281,7 @@ def load_inputs(data_root: Path, today: date | None = None,
     if inputs.period is None:
         inputs.period = period or latest_rules_period(data_root, today, config_dir)
     load_data_notes(data_root, inputs)
+    load_paper_status(data_root, inputs)          # needs the period and the target week
     return inputs
 
 
@@ -308,7 +343,7 @@ def describe_model(name: str | None) -> str:
     if fam == "paper_last":
         return "last week's paper field, unchanged"
     if fam == "paper_ewma":
-        return f"paper lists weighted toward recent weeks (half-life {args[0]} week(s))"
+        return f"paper lists weighted toward recent weeks ({_half_life(args[0])})"
     if fam == "mtgo_recent":
         return f"MTGO lists from the last {args[0]} week(s)"
     if fam == "mtgo_results":
@@ -317,11 +352,82 @@ def describe_model(name: str | None) -> str:
         a = float(args[0])
         online = ("recent MTGO lists" if fam == "blend"
                   else "recent MTGO lists weighted by finish")
-        return (f"{a:.0%} paper (recent weeks weighted more, half-life {args[1]} week(s)) "
+        return (f"{a:.0%} paper (recent weeks weighted more, {_half_life(args[1])}) "
                 f"+ {1 - a:.0%} {online} (last {args[2]} week(s))")
     if fam == "momentum":
         return "recent paper, nudged toward where MTGO is heading"
     return name
+
+
+def _half_life(h: str) -> str:
+    """"half-life" explained where it first appears: the age at which a week's weight
+    has halved (so with a one-week half-life last week counts 1, the week before ½)."""
+    return f"half-life {h} week(s): the age at which a week's weight has halved"
+
+
+def online_component(name: str | None) -> str:
+    """The MTGO model a blend falls back to when its paper side is empty: ``_blend``
+    returns the online part alone, so ``blend(0.5,1,1)`` is ``mtgo_recent(1)`` and
+    ``blend_r(0.5,1,2)`` is ``mtgo_results(2)``; an MTGO-only model is itself; anything
+    else is the forecast's stand-in ``mtgo_recent(2)`` (``forecast.FALLBACK_MODEL``)."""
+    fam, _, rest = (name or "").partition("(")
+    args = [x for x in rest.rstrip(")").split(",") if x]
+    if fam in ("mtgo_recent", "mtgo_results"):
+        return name
+    if fam in ("blend", "blend_r") and len(args) == 3:
+        return f"{'mtgo_recent' if fam == 'blend' else 'mtgo_results'}({args[2]})"
+    return FALLBACK_MODEL
+
+
+def paper_status_sentence(inp: BriefInputs, stale_weeks: int = STALE_PAPER_WEEKS) -> str | None:
+    """Section 1's sentence on what the forecast's paper side rests on (brief and HTML
+    report), or None when there is nothing to warn about.
+
+    Three states. (a) The current rules period has no paper week before the target
+    week (``paper_newest_week`` is None): the field is the MTGO field alone, whatever the
+    rows' ``model`` says (``_blend`` returns its online part when paper is empty, and a
+    paper-only winner is replaced by ``mtgo_recent(2)``). (b) The newest paper week is
+    more than ``stale_weeks`` weeks before the target week: name it, its list count and
+    its age, and say the paper side does not move until a paper event publishes —
+    ``paper_ewma`` normalises its weights, so that lone week carries the paper side's
+    full weight however old it is. (c) Fresh paper, or a model that never reads paper:
+    None.
+    """
+    if not inp.model:
+        return None
+    fam = inp.model.partition("(")[0]
+    if inp.paper_newest_week is None:
+        start = period_start(inp.period)
+        where = f" of the current rules period (from {start.isoformat()})" if start else ""
+        return (f"No paper event{where} has published lists yet, so this forecast is the MTGO "
+                f"field alone (`{online_component(inp.model)}`); paper blends back in as "
+                "events publish.")
+    ago = (inp.target_week - inp.paper_newest_week).days // WEEK_DAYS
+    if ago <= stale_weeks or fam in ("mtgo_recent", "mtgo_results"):
+        return None
+    anchor = (f"anchored on the week of {inp.paper_newest_week.isoformat()} "
+              f"({inp.paper_newest_lists} lists), the newest paper week with published lists, "
+              f"{ago} weeks before the target weekend; it does not move until a paper event "
+              f"publishes, so the forecast is")
+    month = inp.paper_newest_week.strftime("%B")
+    if fam in ("blend", "blend_r"):
+        return (f"The paper side of this blend is {anchor} effectively today's MTGO field plus "
+                f"{month}'s paper field.")
+    if fam == "momentum":
+        return (f"The paper side of this model is {anchor} effectively {month}'s paper field "
+                "nudged by today's MTGO.")
+    return f"This paper-only forecast is {anchor} effectively {month}'s paper field."
+
+
+def paper_dark_line(row: dict | None) -> str | None:
+    """The data-notes line from ``coverage.last_big_paper_event`` (brief and HTML report):
+    the most recent Melee event with enough classified lists for a scorable paper week,
+    and how many days ago it was. None when no event qualifies yet."""
+    if not row:
+        return None
+    return (f"Most recent Melee event with ≥ {row['min_classified']} classified lists (the "
+            f"forecast's bar for a paper week it can score): {row['start']} ({row['name']}), "
+            f"{row['days_ago']} days ago.")
 
 
 def track_record(scores: list[dict]) -> dict:
@@ -371,6 +477,9 @@ def render(inp: BriefInputs, top: int = 12) -> str:
     else:
         lines.append(f"Model: `{inp.model}` — {describe_model(inp.model)}. "
                      + _backtest_sentence(inp))
+        status = paper_status_sentence(inp)
+        if status:
+            lines += ["", status]
         lines.append("")
         lines += _table(["Archetype", "Forecast share", "Paper, last 2 wks", "MTGO, last 2 wks"],
                         [[f["archetype"], _pct(f["share"]), _pct(f.get("paper_recent")),
@@ -459,6 +568,9 @@ def render(inp: BriefInputs, top: int = 12) -> str:
                  f"{inp.paper_lists_last} last week ({delta:+d}). "
                  f"MTGO: {inp.mtgo_events_this} event(s) fetched with {inp.mtgo_lists_this} lists.")
     lines.append("")
+    dark = paper_dark_line(inp.paper_dark)
+    if dark:
+        lines += [dark, ""]
     if inp.paper_events_this:
         rows = []
         for e in inp.paper_events_this:

@@ -1,16 +1,18 @@
 """Find completed Melee events through the public *Find Events* search.
 
 Melee has no tournament index, but its search page is public. The page talks to
-a SignalR hub (``searchHub.search``) and gets each page of results back as
-JSON. Clicking the page's own "Show more" button proved fragile (start-up
+a SignalR hub (``/searchHub``, ASP.NET Core SignalR since late 2026; the jQuery
+``$.connection.searchHub`` proxy before that) and gets each page of results back
+as JSON. Clicking the page's own "Show more" button proved fragile (start-up
 searches supersede clicks, a cookie modal blocks the mouse), so instead we:
 
-1. open the search page once in a headless browser (Playwright), which sets up
-   the SignalR connection and the anti-forgery token, with geolocation denied
-   so results are global rather than sorted by distance (if a cookie-consent
-   wall holds the hub back, accept it first);
-2. call ``searchHub.search`` ourselves for page 1, 2, 3, ... and read the
-   structured JSON (ID, Name, StartDate, Players, StatusDescription, Tags).
+1. open the search page once in a headless browser (Playwright), which loads
+   the SignalR client and the anti-forgery token, with geolocation denied so
+   results are global rather than sorted by distance (if a cookie-consent wall
+   holds the scripts back, accept it first);
+2. open our own hub connection and invoke ``search`` for page 1, 2, 3, ... with
+   the page's own argument order, reading the structured JSON (ID, Name,
+   StartDate, Players, StatusDescription, Tags) from ``receiveResponse``.
 
 Results are ordered newest-*created* first, not by when the event was played,
 so an old date doesn't mean we've passed the cutoff: paging stops only after
@@ -228,39 +230,51 @@ Object.defineProperty(navigator, 'geolocation', { value: {
 # search, location, filters, timeZone, followedOrganizersOnly).
 _FETCH_PAGE_JS = """
 async ([pageNo, context, game, filters]) => {
-  const hub = $.connection.searchHub;
-  if (!window.__mme) {
+  // Our own connection to the page's hub (ASP.NET Core SignalR, since late 2026),
+  // built once per page and reused; the page keeps its own.
+  if (!window.__mmeConn) {
+    const c = new signalR.HubConnectionBuilder().withUrl('/searchHub').build();
     window.__mme = [];
-    $.connection.hub.proxies.searchhub.on('receiveResponse', n => window.__mme.push(n));
+    c.on('receiveResponse', n => window.__mme.push(n));
+    await c.start();
+    window.__mmeConn = c;
   }
-  if ($.connection.hub.state !== $.signalR.connectionState.connected) {
-    await new Promise((res, rej) => $.connection.hub.start().done(res).fail(e => rej(String(e))));
+  const conn = window.__mmeConn;
+  if (conn.state !== signalR.HubConnectionState.Connected) await conn.start();
+  const id = String(Date.now());
+  let token = $('input[name="__RequestVerificationToken"]').val();
+  if (!token && window.__mmeHub && window.__mmeHub.calls.length) {
+    // the page's own start-up search carried the token as its first argument
+    try { token = JSON.parse(window.__mmeHub.calls[0].args)[0]; } catch (e) {}
   }
-  const id = Date.now();
-  const token = $('input[name="__RequestVerificationToken"]').val();
-  hub.server.search(token, id, context, pageNo, game, null, null, filters,
+  await conn.invoke('search', token, id, context, pageNo, game, null, null, filters,
                     Intl.DateTimeFormat().resolvedOptions().timeZone, false);
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 250));
     const mine = window.__mme.filter(n => String(n.RequestId) === String(id));
-    const res = mine.find(n => n.MessageType === 'tournamentSearchResults');
+    const res = mine.find(n => n.MessageType === 'tournamentSearchResults'
+                               || (n.Type === 2 && n.Data && 'Json' in n.Data));
     if (res) {
       return { code: res.Data.Code, json: res.Data.Json,
                error: res.Data.Error ? String(res.Data.Message) : null };
     }
     const err = mine.find(n => n.Type === 1);
-    if (err) return { error: String(err.Data) };
-    if (mine.some(n => n.MessageType === 'searchCompleted')) return { code: 404, json: null };
+    if (err) return { error: String(err.Data && err.Data.Message || err.Data) };
+    if (mine.some(n => n.MessageType === 'searchCompleted' || n.Type === 3)) {
+      // finished without a results message: say what did arrive, so the shape
+      // of a changed response lands in the log instead of a silent "no events"
+      return { code: 404, json: null, unknown: JSON.stringify(mine).slice(0, 2000) };
+    }
   }
-  return { timeout: true };
+  return { timeout: true, unknown: JSON.stringify(window.__mme.slice(-5)).slice(0, 2000) };
 }
 """
 
-
+# The page is usable once the core SignalR client and jQuery (for the anti-forgery
+# token input) are loaded; discovery opens its own hub connection from there.
 _HUB_READY_JS = (
-    "() => window.$ && $.connection && $.connection.searchHub"
-    " && $.connection.hub.proxies && $.connection.hub.proxies.searchhub"
+    "() => !!(window.signalR && window.signalR.HubConnectionBuilder && window.$)"
 )
 _FIRST_HUB_WAIT_MS = 5_000  # long enough for a page without a consent wall
 _HUB_WAIT_MS = 30_000
@@ -424,6 +438,11 @@ def discover(
                     break
                 log.info("page %d attempt %d: %s; retrying", page_no, attempt, result)
                 page.wait_for_timeout(3_000)
+            if page_no == 1 and result.get("unknown") and not result.get("json"):
+                # the hub finished page 1 without a results message we recognise: a
+                # changed response shape must fail loudly, never read as "no events"
+                raise ContractError(SOURCE, "search hub answered in an unknown shape",
+                                    f"page 1 messages: {result['unknown']}")
             if result.get("code") == 404 or not result.get("json"):
                 stop_reason = f"no more results after {page_no - 1} pages"
                 break

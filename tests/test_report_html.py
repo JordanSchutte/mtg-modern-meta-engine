@@ -5,7 +5,18 @@ import re
 from datetime import date, timedelta
 from html.parser import HTMLParser
 
-from test_brief import SCORES, TODAY, _synthetic, _write
+from test_brief import (
+    DARK_TODAY,
+    PAPER_DARK,
+    PAPER_NONE,
+    PAPER_STALE,
+    SCORES,
+    TODAY,
+    _paper_dark,
+    _rules,
+    _synthetic,
+    _write,
+)
 
 from mtgmeta import local_sync as ls
 from mtgmeta.gold import brief as b
@@ -251,6 +262,44 @@ def test_track_record_without_scores_is_the_honesty_line_and_no_table(tmp_path):
     text = b.render(inp)
     md = text.split("## 2. Track record")[1].split("## 3. Movers")[0]
     assert md.strip() == b.TRACK_RECORD_EMPTY
+
+
+# -- paper staleness (#49) ---------------------------------------------------------
+
+def test_fresh_paper_adds_nothing_to_the_page(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    assert "anchored on the week of" not in html and "No paper event" not in html
+    assert "Most recent Melee event with" not in html
+    assert "half-life 1 week(s): the age at which a week's weight has halved" in html
+
+
+def test_stale_paper_sentence_and_paper_dark_line_render_like_the_brief(tmp_path):
+    _paper_dark(tmp_path, DARK_TODAY, "blend(0.5,1,1)")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=_rules(tmp_path / "rules",
+                                                                     "2026-05-18"))
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)
+    one = _section(html, 1)
+    assert f"<p>{PAPER_STALE}</p>" in one                 # no code or emphasis spans in it
+    assert one.index("<code>blend(0.5,1,1)</code>") < one.index(PAPER_STALE) \
+        < one.index('aria-label="Forecast field"')
+    assert f"<p>{PAPER_DARK}</p>" in html.split("<h2>7. Data notes</h2>")[1]
+    assert PAPER_STALE in text and PAPER_DARK in text     # the same sentences as the markdown
+
+
+def test_period_without_paper_renders_the_mtgo_only_sentence(tmp_path):
+    _paper_dark(tmp_path, DARK_TODAY, "mtgo_recent(2)")
+    rules = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=rules)
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)
+    one = _section(html, 1)
+    assert "<p>" + PAPER_NONE.replace("`mtgo_recent(2)`", "<code>mtgo_recent(2)</code>") + "</p>" \
+        in one
+    assert "anchored on" not in one
+    assert f"<p>{PAPER_DARK}</p>" in html.split("<h2>7. Data notes</h2>")[1]
 
 
 # -- the matchup heatmap -----------------------------------------------------------

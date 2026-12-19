@@ -37,6 +37,14 @@ itself running and reporting without anyone touching it.
   for the Nov 30 2026 B&R (#48, `modern-2026-11-30.yml`; Broodscale Combo
   rule dropped by hand)
 - Docs current: architecture.md describes what runs (#32)
+- Saturation share (#31): for each positioned deck, the share of the field
+  at which it stops being favored if the field adapts one for one — every
+  point of share the deck gains above its forecast share comes out of a
+  proportional slice of the rest of the field and goes to the decks that beat
+  it (split by share × margin over 50%); the smallest *s* on a 1-point grid
+  where expected WR ≤ 50%, "> 100%" if never. `saturation_share` on
+  `position_forecast`, "favored up to ~34%" in `recommend()` and the brief.
+  (Decided Dec 17: the Nov 26 "tilt" definition had no finite answer.)
 
 ### Remaining for 1.0
 
@@ -50,13 +58,7 @@ itself running and reporting without anyone touching it.
    forecast field, position table, matrix heatmap), committed to the
    `reports` branch beside the markdown brief. Hosting it (GitHub Pages) is
    after 1.0.
-4. **Saturation share.** For each positioned deck, the share of the field at
-   which it stops being favored, assuming the field adapts: hold the deck at
-   share *s*, tilt the other archetypes toward the ones that beat it (each
-   share × its win rate vs the deck, renormalised to 1 − s), and report the
-   smallest *s* where expected WR ≤ 50% ("> 100%" if never). Reported next
-   to expected WR in `position_forecast`, `recommend()` and the brief:
-   "favored up to ~14% of the field." (Decided Nov 26, issue #31.)
+4. ~~Saturation share~~ — done (#31, one-for-one switch; see Done).
 8. Ops: gzip bronze pages when the bucket passes ~5 GB. (The `mtgmeta-local`
    R2 token has been rotated — done.)
 

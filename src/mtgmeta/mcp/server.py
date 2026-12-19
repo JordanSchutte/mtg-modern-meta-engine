@@ -129,7 +129,9 @@ def forecast(top: int = 15) -> dict:
 @safe
 def recommend(min_coverage: float = 0.6, min_matches: int = 100, top: int = 5) -> dict:
     """What to play next weekend: best expected win rate against the forecast field,
-    among archetypes with enough matchup data; also underplayed but well-positioned decks."""
+    among archetypes with enough matchup data; also underplayed but well-positioned decks.
+    Each row carries favored_up_to: the share of the field at which the deck's edge is gone
+    if every extra player on it is matched by one switching to a deck that beats it."""
     return q.recommend(_root, min_coverage, min_matches, top)
 
 

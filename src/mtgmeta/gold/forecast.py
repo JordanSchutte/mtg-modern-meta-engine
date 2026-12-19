@@ -27,13 +27,17 @@ Candidate models for the share vector of week T, using weeks < T only:
 lists (multinomial log-loss per list, plus total-variation distance), and the
 best mean log-loss picks the model. ``position`` then weights the current
 period's shrunk matchup win rates by the forecast field: an archetype's
-expected match win rate against the field it will actually meet.
+expected match win rate against the field it will actually meet, and
+``saturation`` the share of that field at which the edge would be gone if
+every extra player on the deck were matched by one switching to a deck that
+beats it (``saturation_share``; None = still favored at every share).
 
 Tables (``gold/melee/forecast/``)
 --------------------------
 backtest           one row per (model, week): lists, log_loss, tvd
 field_forecast     archetype, share (chosen model), paper_recent, mtgo_recent
-position_forecast  archetype, expected_wr, matchup_coverage, current share/position
+position_forecast  archetype, expected_wr, matchup_coverage, current share/position,
+                   saturation_share
 field_forecast/<target_week>.parquet
                    dated copy of field_forecast (+ generated_at), one per target
                    week, overwritten within it — the forecast record
@@ -350,8 +354,62 @@ def position(data_root: Path, field: list[dict], period: str | None) -> list[dic
         out.append({"archetype": a, "expected_wr": num / cov, "matchup_coverage": cov,
                     "forecast_share": share.get(a, 0.0), "current_share": cur[0],
                     "current_position": cur[1],
-                    "matches": sum(n for _, n in wr[a].values())})
+                    "matches": sum(n for _, n in wr[a].values()),
+                    "saturation_share": saturation({b: w for b, (w, _) in wr[a].items()},
+                                                   share, a)})
     return sorted(out, key=lambda r: -r["expected_wr"])
+
+
+SATURATION_GRID = 100   # saturation is reported on a 1-point grid of field share
+SATURATION_NOTE = ("Favored up to ~X% of the field: the share at which the deck's expected "
+                   "win rate falls to 50% if every extra player on it is matched by one "
+                   "switching to a deck that beats it.")
+
+
+def saturation(matchups: dict[str, float], share: dict[str, float], deck: str,
+               grid: int = SATURATION_GRID) -> float | None:
+    """The share of the field at which ``deck`` stops being favored, if the field adapts
+    one for one (issue #31, option A).
+
+    ``matchups`` is the deck's shrunk win rate against each opponent, ``share`` the
+    forecast field. Hold the deck at share *s*. Below its forecast share *s0* the rest of
+    the field is today's forecast scaled to 1 - s. Every point of share above *s0* comes
+    out of that proportional slice and goes to the decks that beat it (its *predators*:
+    opponents it is under 50% against), split among them by share x margin over 50%;
+    once the proportional slice is used up the rest of the field is all predators. The
+    mirror counts 50% as in ``position``. Returns the smallest *s* on a 1-point grid
+    (0%, 1%, ... up to but not including 100%, where the field is only mirrors and 50% by
+    definition) at which expected win rate <= 50%, as a share (``0.34``), or None when
+    the deck is still favored at every share — a deck nobody beats has nowhere for the
+    switchers to go, so it never saturates.
+
+    Opponents in the field without a known matchup are left out, as in ``position``.
+    """
+    rest = {b: s for b, s in share.items() if b != deck and b in matchups and s > 0}
+    total = sum(rest.values())
+    if total <= 0:
+        return None
+    s0 = share.get(deck, 0.0) / (share.get(deck, 0.0) + total)
+    w = sum(s * matchups[b] for b, s in rest.items()) / total        # vs the proportional rest
+    pred = {b: s * (0.5 - matchups[b]) for b, s in rest.items() if matchups[b] < 0.5}
+    pred_total = sum(pred.values())
+    p = sum(wt * matchups[b] for b, wt in pred.items()) / pred_total if pred_total else 0.0
+    for k in range(grid):
+        s = k / grid
+        others = 1 - s
+        # share that has switched to predators: the deck's growth above s0, capped by the
+        # rest of the field; nothing switches when there is no predator to switch to
+        switched = min(max(0.0, s - s0), others) if pred_total else 0.0
+        expected = 0.5 * s + (others - switched) * w + switched * p
+        if expected <= 0.5 + 1e-9:
+            return s
+    return None
+
+
+def format_saturation(x: float | None) -> str:
+    """``saturation_share`` for people: ``~34%``, or ``> 100%`` when the deck never
+    saturates (None)."""
+    return "> 100%" if x is None else f"~{x:.0%}"
 
 
 def history_root(data_root: Path) -> Path:
@@ -372,7 +430,14 @@ def scores_path(data_root: Path) -> Path:
 
 def _write_parquet(rows: list[dict], path: Path) -> Path:
     tmp = path.with_suffix(path.suffix + ".tmp")
-    pq.write_table(pa.Table.from_pylist(rows), tmp)
+    table = pa.Table.from_pylist(rows)
+    # A column that is None in every row (saturation_share when nothing saturates,
+    # current_share without a summary) would be written as the null type; keep it a
+    # double so readers see one schema whatever this week's values are.
+    for i, f in enumerate(table.schema):
+        if pa.types.is_null(f.type):
+            table = table.set_column(i, f.name, table.column(i).cast(pa.float64()))
+    pq.write_table(table, tmp)
     tmp.replace(path)
     return path
 
@@ -434,12 +499,16 @@ def report(bt: Backtest, field: list[dict], pos: list[dict], top: int = 15) -> s
             lines.append(f"  {f['archetype']:<24}{f['share']:>7.1%}{f['paper_recent']:>10.1%}"
                          f"{f['mtgo_recent']:>9.1%}{f.get('mtgo_results_recent', 0.0):>12.1%}")
     if pos:
-        lines.append("\n  position against that field (expected match win rate, shrunk matrix):")
-        lines.append(f"  {'archetype':<24}{'exp WR':>7}{'cover':>7}{'fcst sh':>8}{'matches':>8}")
+        lines.append("\n  position against that field (expected match win rate, shrunk matrix;"
+                     "\n  'favored to' = share of the field at which the edge is gone if every"
+                     " extra player on the deck is matched by one switching to a deck that"
+                     " beats it):")
+        lines.append(f"  {'archetype':<24}{'exp WR':>7}{'cover':>7}{'fcst sh':>8}{'matches':>8}"
+                     f"{'favored to':>12}")
         for p in pos[:top]:
             lines.append(f"  {p['archetype']:<24}{p['expected_wr']:>7.1%}"
                          f"{p['matchup_coverage']:>7.0%}{p['forecast_share']:>8.1%}"
-                         f"{p['matches']:>8}")
+                         f"{p['matches']:>8}{format_saturation(p.get('saturation_share')):>12}")
     return "\n".join(lines)
 
 

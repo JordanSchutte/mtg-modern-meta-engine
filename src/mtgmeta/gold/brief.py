@@ -34,7 +34,13 @@ from pathlib import Path
 import duckdb
 
 from mtgmeta.gold import matrix
-from mtgmeta.gold.forecast import forecast_root, next_target_week, scores_path
+from mtgmeta.gold.forecast import (
+    SATURATION_NOTE,
+    forecast_root,
+    format_saturation,
+    next_target_week,
+    scores_path,
+)
 from mtgmeta.gold.matrix import gold_root
 from mtgmeta.silver.melee import silver_root as melee_root
 from mtgmeta.silver.mtgo import silver_root as mtgo_root
@@ -323,6 +329,12 @@ def _pts(x: float) -> str:
     return f"{x * 100:+.1f} pts"
 
 
+def _saturation(p: dict) -> str:
+    """``~34%`` / ``> 100%`` from a position row; a dash when the row predates the column
+    (a ``position_forecast.parquet`` written before #31)."""
+    return format_saturation(p["saturation_share"]) if "saturation_share" in p else "–"
+
+
 def _table(header: list[str], rows: list[list[str]], align: str | None = None) -> list[str]:
     align = align or "l" * len(header)
     sep = ["---:" if a == "r" else "---" for a in align]
@@ -380,13 +392,14 @@ def render(inp: BriefInputs, top: int = 12) -> str:
         lines += ["No position table yet.", ""]
     else:
         best = best_positioned(inp.position)
-        lines.append(position_explainer())
+        lines.append(f"{position_explainer()} {SATURATION_NOTE}")
         lines.append("")
         if best:
-            lines += _table(["Archetype", "Expected WR", "Forecast share", "Coverage", "Matches"],
-                            [[p["archetype"], _pct(p["expected_wr"]), _pct(p["forecast_share"]),
-                              _pct(p["matchup_coverage"], 0), str(p["matches"])]
-                             for p in best], "lrrrr")
+            lines += _table(["Archetype", "Expected WR", "Favored up to", "Forecast share",
+                             "Coverage", "Matches"],
+                            [[p["archetype"], _pct(p["expected_wr"]), _saturation(p),
+                              _pct(p["forecast_share"]), _pct(p["matchup_coverage"], 0),
+                              str(p["matches"])] for p in best], "lrrrrr")
         else:
             lines.append(f"No deck reaches {MIN_COVERAGE:.0%} coverage.")
         lines.append("")

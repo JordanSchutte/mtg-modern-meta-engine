@@ -118,9 +118,9 @@ def _synthetic(root: Path, today: date, a_share: float) -> None:
          "model": "blend(0.5,1,1)", "target_week": target}])
     _write(f / "position_forecast.parquet", [
         {"archetype": "A", "expected_wr": 0.54, "matchup_coverage": 1.0,
-         "forecast_share": a_share, "matches": 50},
+         "forecast_share": a_share, "matches": 50, "saturation_share": None},
         {"archetype": "B", "expected_wr": 0.46, "matchup_coverage": 1.0,
-         "forecast_share": 1 - a_share, "matches": 50}])
+         "forecast_share": 1 - a_share, "matches": 50, "saturation_share": 0.0}])
     _write(f / "backtest.parquet", [
         {"model": "blend(0.5,1,1)", "week": "2026-11-02", "log_loss": 3.1, "tvd": 0.15},
         {"model": "paper_last", "week": "2026-11-02", "log_loss": 3.2, "tvd": 0.18}])
@@ -146,8 +146,10 @@ def test_brief_end_to_end(tmp_path):
     assert "Log-loss measures" in text
     # 2: first brief ever, so no movers yet
     assert "No earlier brief to compare against yet" in text
-    # 3: A is best positioned; nothing is underplayed (shares are 60/40)
-    assert "| A | 54.0% | 60.0% | 100% | 50 |" in text
+    # 3: A is best positioned (and, beating B, never saturates); nothing is underplayed
+    # (shares are 60/40); the saturation column is explained where the table first appears
+    assert "| A | 54.0% | > 100% | 60.0% | 100% | 50 |" in text
+    assert "Favored up to ~X% of the field: the share at which" in text
     assert "No underplayed deck" in text
     # 4: this week's 10 paper A wins plus the MTGO bracket win move A vs B from 50%
     # to (31+5)/61 = 59.0%
@@ -202,6 +204,36 @@ def test_rules_period_comes_from_classified_lists_when_the_matrix_cannot_build(t
     assert "_Rules period: **2026-05-18**" in text
 
 
+def test_saturation_share_in_the_brief_and_the_tools(tmp_path):
+    """#31: the Best-positioned table and recommend() carry 'favored up to', rendered
+    ~34% / > 100% from the additive saturation_share column; a position table written
+    before the column existed renders a dash rather than failing."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    rows = pq.read_table(forecast_root(tmp_path) / "position_forecast.parquet").to_pylist()
+    rows[0]["saturation_share"] = 0.34                         # A
+    _write(forecast_root(tmp_path) / "position_forecast.parquet", rows)
+    text, inp = b.run(tmp_path, today=TODAY)
+    section = text.split("## 4. Best-positioned decks")[1].split("## 5.")[0]
+    assert "| Archetype | Expected WR | Favored up to | Forecast share | Coverage | Matches |" \
+        in section
+    assert "| A | 54.0% | ~34% | 60.0% | 100% | 50 |" in section
+    assert section.index("Favored up to ~X% of the field") < section.index("| A | 54.0%")
+    # recommend(): the numeric column plus its rendering, and the explanation in the note
+    out = q.recommend(tmp_path, min_coverage=0.9, min_matches=10)
+    picks = {r["archetype"]: r for r in out["picks"]}
+    assert picks["A"]["saturation_share"] == 0.34 and picks["A"]["favored_up_to"] == "~34%"
+    assert picks["B"]["saturation_share"] == 0.0 and picks["B"]["favored_up_to"] == "~0%"
+    assert "switching to a deck that beats it" in out["note"]
+    assert "saturation_share" in q.forecast(tmp_path)["position"][0]
+    # an older table without the column
+    old = [{k: v for k, v in r.items() if k != "saturation_share"} for r in rows]
+    _write(forecast_root(tmp_path) / "position_forecast.parquet", old)
+    text, _ = b.run(tmp_path, today=TODAY)
+    assert "| A | 54.0% | – | 60.0% | 100% | 50 |" in text
+    out = q.recommend(tmp_path, min_coverage=0.9, min_matches=10)
+    assert "favored_up_to" not in out["picks"][0]
+
+
 SCORES = [   # the forecast_scores.parquet columns, as gold/scoring.py writes them
     {"target_week": "2026-11-02", "generated_at": "2026-10-29T17:00:00Z",
      "model": "blend(0.5,1,1)", "forecast_lists": 210, "log_loss": 3.05, "tvd": 0.14,
@@ -232,7 +264,7 @@ def test_track_record_section_renders_from_the_scores_table(tmp_path):
     assert "| 2026-11-09 | `paper_ewma(2)` | 180 | 3.300 / – | 0.210 / – |" in section
     assert "No real weekend has been forecast and scored yet" not in section
     # the rest of the brief is unchanged by the new section
-    assert "| A | 54.0% | 60.0% | 100% | 50 |" in text
+    assert "| A | 54.0% | > 100% | 60.0% | 100% | 50 |" in text
     assert b.read_marker(text)["field"] == {"A": 0.6, "B": 0.4}
     # the MCP forecast() quotes the latest scored weekend
     out = q.forecast(tmp_path)

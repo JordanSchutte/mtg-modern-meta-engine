@@ -238,21 +238,24 @@ def _position(position: list[dict]) -> list[str]:
     if not position:
         out.append("<p>No position table yet.</p>")
         return out
-    out.append(f"<p>{_t(b.position_explainer())} Here every deck is listed; rows under "
-               f"{b.MIN_COVERAGE:.0%} coverage are greyed rather than left out, because their "
-               "expected win rate rests on too little of the field to rank by.</p>")
+    out.append(f"<p>{_t(b.position_explainer())} {_t(b.SATURATION_NOTE)} Here every deck is "
+               f"listed; rows under {b.MIN_COVERAGE:.0%} coverage are greyed rather than left "
+               "out, because their expected win rate rests on too little of the field to rank "
+               "by.</p>")
     best = {p["archetype"] for p in b.best_positioned(position)}
     rows = []
     for p in sorted(position, key=lambda r: -r["expected_wr"]):
         low = (p.get("matchup_coverage") or 0) < b.MIN_COVERAGE
         name = p["archetype"] + (" ★" if p["archetype"] in best else "")
         rows.append(([_td(name, "archetype"), _td(_pct(p["expected_wr"]), "n"),
+                      _td(b._saturation(p), "n"),
                       _td(_pct(p.get("matchup_coverage"), 0), "n"),
                       _td(_pct(p.get("forecast_share")), "n"),
                       _td(str(p.get("matches") or 0), "n")],
                      "low" if low else ""))
-    out.append(_table([("Archetype", ""), ("Expected WR", "n"), ("Coverage", "n"),
-                       ("Forecast share", "n"), ("Matches", "n")], rows, "Position"))
+    out.append(_table([("Archetype", ""), ("Expected WR", "n"), ("Favored up to", "n"),
+                       ("Coverage", "n"), ("Forecast share", "n"), ("Matches", "n")], rows,
+                      "Position"))
     out.append(f'<p class="muted small">★ = among the {b.TOP_POSITIONED} best-positioned decks '
                f"with at least {b.MIN_COVERAGE:.0%} coverage (the markdown brief's table).</p>")
     up = b.underplayed(position)

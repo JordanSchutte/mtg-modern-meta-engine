@@ -376,7 +376,10 @@ def forecast(data_root: Path, top: int = 15) -> dict:
             "field": field, "position": pos, "backtest_top": bt,
             "track_record": track[0] if track else None,
             "note": "expected_wr weights the shrunk matchup matrix by the forecast field; "
-                    "matchup_coverage is the share of the field with a known matchup. "
+                    "matchup_coverage is the share of the field with a known matchup; "
+                    "saturation_share is the share of the field at which the deck's expected "
+                    "win rate falls to 50% if every extra player on it is matched by one "
+                    "switching to a deck that beats it (null = stays favored at every share). "
                     "track_record is the latest forecast scored out of sample against the "
                     "paper weekend it was made for (log_loss/tvd beside baseline_* for "
                     "'same as last paper week'), or null until one has been scored."}
@@ -394,12 +397,18 @@ def recommend(data_root: Path, min_coverage: float = 0.6, min_matches: int = 100
         where matchup_coverage >= ? and matches >= ? order by expected_wr desc
     """, [min_coverage, min_matches])
     con.close()
+    from mtgmeta.gold.forecast import SATURATION_NOTE, format_saturation
+    for r in rows:
+        if "saturation_share" in r:       # None = never saturates, rendered "> 100%"
+            r["favored_up_to"] = format_saturation(r["saturation_share"])
     picks = rows[:top]
     underplayed = [r for r in rows if r["forecast_share"] < 0.03][:top]
     return {"picks": picks, "underplayed_well_positioned": underplayed,
             "filters": {"min_coverage": min_coverage, "min_matches": min_matches},
             "note": "expected_wr is against the forecast field; a 53% deck in a 55% field "
-                    "is still a coin flip per match. Check matchup sample sizes with matchup()."}
+                    "is still a coin flip per match. Check matchup sample sizes with matchup(). "
+                    f"{SATURATION_NOTE} (saturation_share is that share, null when the deck "
+                    "stays favored at every share; favored_up_to is the same rendered)."}
 
 
 def brief(data_root: Path) -> dict:

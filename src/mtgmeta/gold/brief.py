@@ -509,6 +509,29 @@ def _num(x: float | None, digits: int = 3) -> str:
     return "–" if x is None else f"{x:.{digits}f}"
 
 
+TRACK_RECORD_EMPTY = ("No real weekend has been forecast and scored yet; the backtest numbers "
+                      "above are the only evidence.")   # the honesty line (brief and HTML report)
+
+
+def track_record_sentence(rec: dict) -> str:
+    """The one-sentence record from ``track_record(scores)`` (brief and HTML report)."""
+    n, m, k = rec["scored"], rec["with_baseline"], rec["beat"]
+    s = (f"{n} real weekend{'s' if n != 1 else ''} forecast and scored so far; the forecast "
+         f"beat the naive \"same as last paper week\" guess in {k} of ")
+    return s + ("them." if m == n
+                else f"the {m} that had an earlier paper week to compare against.")
+
+
+def track_record_explainer() -> str:
+    """Log-loss, TVD and "naive" in one paragraph (brief and HTML report)."""
+    return ("Each forecast here was written before its weekend and scored once that weekend's "
+            "paper lists were in. Log-loss is how surprised the forecast was by the lists that "
+            "showed up (lower is better); TVD (total variation distance) is the share of the "
+            "field the forecast put on the wrong decks (0 = every share exactly right, 1 = "
+            "nothing right). \"Naive\" is the last paper week known when the forecast was "
+            "written, carried forward unchanged.")
+
+
 def _track_record_lines(scores: list[dict], rows: int = TRACK_RECORD_ROWS) -> list[str]:
     """Section 2: how the forecasts written before past weekends did against them.
 
@@ -516,22 +539,8 @@ def _track_record_lines(scores: list[dict], rows: int = TRACK_RECORD_ROWS) -> li
     this is the out-of-sample record, and until a real weekend has been scored it says so
     in one line rather than dressing the backtest up as evidence."""
     if not scores:
-        return ["No real weekend has been forecast and scored yet; the backtest numbers above "
-                "are the only evidence.", ""]
-    rec = track_record(scores)
-    n, m, k = rec["scored"], rec["with_baseline"], rec["beat"]
-    s = (f"{n} real weekend{'s' if n != 1 else ''} forecast and scored so far; the forecast "
-         f"beat the naive \"same as last paper week\" guess in {k} of ")
-    s += "them." if m == n else (f"the {m} that had an earlier paper week to compare against.")
-    lines = [s, ""]
-    lines.append(
-        "Each forecast here was written before its weekend and scored once that weekend's "
-        "paper lists were in. Log-loss is how surprised the forecast was by the lists that "
-        "showed up (lower is better); TVD (total variation distance) is the share of the field "
-        "the forecast put on the wrong decks (0 = every share exactly right, 1 = nothing "
-        "right). \"Naive\" is the last paper week known when the forecast was written, "
-        "carried forward unchanged.")
-    lines.append("")
+        return [TRACK_RECORD_EMPTY, ""]
+    lines = [track_record_sentence(track_record(scores)), "", track_record_explainer(), ""]
     shown = scores[-rows:]
     if len(scores) > rows:
         lines += [f"Last {rows} scored weekends:", ""]

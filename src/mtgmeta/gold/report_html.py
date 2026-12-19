@@ -3,7 +3,10 @@
 Rendered from the same ``BriefInputs`` the markdown brief is rendered from, so
 the two can never disagree: there is no markdown-to-HTML step, the numbers are
 read from the dataclass and the pure pieces in ``brief.py`` (movers, best
-positioned, underplayed, swings, the model and backtest sentences) are reused.
+positioned, underplayed, swings, the track record, the model, backtest and track
+record sentences) are reused. Sections follow the brief's order and numbering (1
+forecast field, 2 track record, 3 movers, 4 position); the page adds the matchup
+heatmap as section 5, so matrix changes and data notes are 6 and 7 here.
 
 Everything is inline — CSS in a ``<style>`` block, no scripts, no fonts, no
 images, no external reference of any kind — because the file is opened from
@@ -212,8 +215,36 @@ def _forecast_field(inp: BriefInputs, field: list[dict]) -> list[str]:
     return out
 
 
+def _track_record(scores: list[dict], rows: int = b.TRACK_RECORD_ROWS) -> list[str]:
+    """Section 2: the out-of-sample record, from the same scores rows and the same sentences
+    as the markdown brief; with nothing scored yet, the brief's one honesty line, no table."""
+    out = ["<h2>2. Track record</h2>"]
+    if not scores:
+        out.append(f"<p>{_t(b.TRACK_RECORD_EMPTY)}</p>")
+        return out
+    out.append(f"<p>{_t(b.track_record_sentence(b.track_record(scores)))}</p>")
+    out.append(f'<p class="muted small">{_t(b.track_record_explainer())}</p>')
+    shown = scores[-rows:]
+    if len(scores) > rows:
+        out.append(f"<p>Last {rows} scored weekends:</p>")
+    table_rows = []
+    for r in shown:
+        model = (f'<td class="archetype"><code>{escape(str(r["model"]))}</code></td>'
+                 if r.get("model") else _td("–", "archetype"))
+        table_rows.append(([_td(str(r["target_week"])), model,
+                            _td(str(r.get("forecast_lists") or 0), "n"),
+                            _td(f"{b._num(r['log_loss'])} / {b._num(r.get('baseline_log_loss'))}",
+                                "n"),
+                            _td(f"{b._num(r['tvd'])} / {b._num(r.get('baseline_tvd'))}", "n")],
+                           ""))
+    out.append(_table([("Target week", ""), ("Model", ""), ("Paper lists", "n"),
+                       ("Log-loss (forecast / naive)", "n"), ("TVD (forecast / naive)", "n")],
+                      table_rows, "Track record"))
+    return out
+
+
 def _movers(inp: BriefInputs, field: list[dict]) -> list[str]:
-    out = ["<h2>2. Movers</h2>"]
+    out = ["<h2>3. Movers</h2>"]
     if not field:
         out.append("<p>Nothing to compare: no forecast.</p>")
     elif inp.previous_date is None:
@@ -234,7 +265,7 @@ def _movers(inp: BriefInputs, field: list[dict]) -> list[str]:
 
 
 def _position(position: list[dict]) -> list[str]:
-    out = ["<h2>3. Position against the forecast field</h2>"]
+    out = ["<h2>4. Position against the forecast field</h2>"]
     if not position:
         out.append("<p>No position table yet.</p>")
         return out
@@ -385,7 +416,7 @@ def _heat_legend() -> str:
 
 
 def _matchups(inp: BriefInputs, field: list[dict]) -> list[str]:
-    out = ["<h2>4. Matchups</h2>"]
+    out = ["<h2>5. Matchups</h2>"]
     if not inp.matchups_now:
         out.append("<p>No matchup matrix available.</p>")
         return out
@@ -413,7 +444,7 @@ def _matchups(inp: BriefInputs, field: list[dict]) -> list[str]:
 
 
 def _matrix_changes(inp: BriefInputs) -> list[str]:
-    out = ["<h2>5. Matrix changes</h2>"]
+    out = ["<h2>6. Matrix changes</h2>"]
     if not inp.matchups_now:
         out.append("<p>No matchup matrix available.</p>")
         return out
@@ -435,7 +466,7 @@ def _matrix_changes(inp: BriefInputs) -> list[str]:
 
 
 def _data_notes(inp: BriefInputs) -> list[str]:
-    out = ["<h2>6. Data notes</h2>"]
+    out = ["<h2>7. Data notes</h2>"]
     delta = inp.paper_lists_this - inp.paper_lists_last
     out.append(f"<p>Paper: {inp.paper_lists_this} usable Melee lists from "
                f"{len(inp.paper_events_this)} event(s) this week, against "
@@ -484,7 +515,8 @@ def render(inputs: BriefInputs, position: list[dict], field: list[dict]) -> str:
     ``inputs.field`` and ``inputs.position``); they are parameters so a caller
     can hand in a cut of either without touching the inputs.
     """
-    body = (_header(inputs) + _forecast_field(inputs, field) + _movers(inputs, field)
+    body = (_header(inputs) + _forecast_field(inputs, field) + _track_record(inputs.scores)
+            + _movers(inputs, field)
             + _position(position) + _matchups(inputs, field) + _matrix_changes(inputs)
             + _data_notes(inputs))
     title = f"Modern meta brief — week of {inputs.target_week.isoformat()}"

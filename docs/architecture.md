@@ -322,8 +322,8 @@ latest, written by `brief.write` in the same step and pushed by the same
 `rclone copy data/gold`; nothing in the workflows changed. It is deliberately
 not a markdown-to-HTML conversion: both renderers read the dataclass and share
 the pure pieces (`movers`, `best_positioned`, `underplayed`, `swings`,
-`describe_model`, the backtest and position sentences), so the two outputs
-cannot drift apart. Everything is inline — one `<style>` block, no scripts,
+`track_record`, `describe_model`, the backtest, position and track-record
+sentences), so the two outputs cannot drift apart. Everything is inline — one `<style>` block, no scripts,
 fonts, images or links out — because the file is opened from disk after
 `sync_local.py` (which prints its path) and will later be served from a
 bucket behind access control; a test asserts there is no `http(s)://` in the
@@ -336,7 +336,7 @@ one scale across its three share columns, with the value printed beside each
 bar. The MCP `brief()` tool gained an additive `html_path` key (the local file,
 or `null`). A hosted page is after 1.0.
 
-**The matchup heatmap (#30).** Section 4 of the page, "Matchups", is the
+**The matchup heatmap (#30).** Section 5 of the page, "Matchups", is the
 current period's matrix as an inline `<svg>` (no chart library, nothing
 external): rows and columns are the top 12 archetypes by forecast share — the
 `matrix()` tool's cut — so a deck's row reads against the field it will meet;
@@ -358,8 +358,19 @@ paper / MTGO split, because the one-matrix-with-a-`source`-column decision
 means a cell can be mostly MTGO top-8 results. Below the grid: a legend of the
 bands plus the hatched and mirror swatches, and the brief's shrinkage sentence.
 The grid is a fixed-size SVG inside the page's horizontal-scroll wrapper, so on
-a phone it scrolls rather than shrinking to unreadable. Matrix changes and Data
-notes became sections 5 and 6.
+a phone it scrolls rather than shrinking to unreadable.
+
+**Track record on the page (#46).** Section 2 of the page is the brief's
+section 2 rendered from the same `BriefInputs.scores` rows: the record sentence
+(`brief.track_record_sentence(track_record(scores))`), the log-loss / TVD /
+"naive" explainer (`brief.track_record_explainer()`) and a table of the latest
+`TRACK_RECORD_ROWS` scored weekends; with no scores, the brief's one honesty
+line (`brief.TRACK_RECORD_EMPTY`) and no table. Those three strings were lifted
+out of the brief's renderer into module-level pieces so the page imports them
+rather than retyping them — the markdown output did not change. Section numbers
+follow the brief's order: 1 forecast field, 2 track record, 3 movers, 4
+position; the heatmap, which only the page has, is 5, and matrix changes and
+data notes are 6 and 7 (the brief's 5 and 6).
 
 ## Local refresh for the MCP server
 

@@ -1,15 +1,16 @@
-"""The HTML report: rendered from the brief's own fixtures, self-contained, three tables
-and the matchup heatmap."""
+"""The HTML report: rendered from the brief's own fixtures, self-contained, its tables
+(forecast field, track record, position, swings, data notes) and the matchup heatmap."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from html.parser import HTMLParser
 
-from test_brief import TODAY, _synthetic
+from test_brief import SCORES, TODAY, _synthetic, _write
 
 from mtgmeta import local_sync as ls
 from mtgmeta.gold import brief as b
 from mtgmeta.gold import report_html as rh
+from mtgmeta.gold.forecast import scores_path
 from mtgmeta.mcp import queries as q
 
 VOID = {"meta", "br", "hr", "img", "input", "link"}
@@ -101,10 +102,14 @@ def test_report_renders_the_fixture_with_three_tables_and_nothing_external(tmp_p
     assert html.count('class="fill"') == 6
     # the same numbers as the markdown brief, and the same wording for the model
     assert "59.0%" in html and "+9.0 pts" in html and "51 (+11)" in html
-    # the heatmap sits between the position table and the matrix changes
-    for heading in ("<h2>4. Matchups</h2>", "<h2>5. Matrix changes</h2>", "<h2>6. Data notes</h2>"):
+    # the brief's order and numbering, the heatmap between the position table and the changes
+    for heading in ("<h2>2. Track record</h2>", "<h2>3. Movers</h2>",
+                    "<h2>4. Position against the forecast field</h2>", "<h2>5. Matchups</h2>",
+                    "<h2>6. Matrix changes</h2>", "<h2>7. Data notes</h2>"):
         assert heading in html
-    assert html.index("4. Matchups") < html.index("<svg") < html.index("5. Matrix changes")
+    assert html.index("5. Matchups") < html.index("<svg") < html.index("6. Matrix changes")
+    # no forecast_scores.parquet in this fixture -> the brief's one honesty line, no table
+    assert "No real weekend has been forecast and scored yet" in html
     assert "<code>blend(0.5,1,1)</code> — 50% paper" in html
     assert "3.100 against 3.200 for the paper-only baseline (<code>paper_last</code>)" in html
     assert "<em>shrunk</em>" in html and "*shrunk*" not in html
@@ -173,6 +178,71 @@ def test_write_puts_the_html_beside_the_markdown_and_the_tools_find_it(tmp_path)
                     report_path=tmp_path / "elsewhere" / ls.REPORT_FILE)
     assert "report: none locally (gold/melee/brief/report.html missing)" in out
     assert "report:" not in ls.report({"gold": snap}, {"gold": snap}, "x", "x")  # as before
+
+
+# -- the track record ---------------------------------------------------------------
+
+def _section(html: str, n: int) -> str:
+    return html.split(f"<h2>{n}. ")[1].split(f"<h2>{n + 1}. ")[0]
+
+
+def test_track_record_section_renders_the_scores_table_like_the_brief(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    _write(scores_path(tmp_path), SCORES)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    page = _parse(html)                                   # every tag balances
+    assert page.external == [] and page.scripts == 0 and not re.search(r"https?://", html)
+    tables = {t["name"]: t for t in page.tables}
+    assert tables["Track record"]["rows"] == 2
+    assert tables["Track record"]["head"] == ["Target week", "Model", "Paper lists",
+                                              "Log-loss (forecast / naive)",
+                                              "TVD (forecast / naive)"]
+    section = _section(html, 2)
+    assert section.startswith("Track record</h2>")
+    # the brief's own sentences, verbatim (quotes are not escaped, the markdown has none to lose)
+    assert ("<p>2 real weekends forecast and scored so far; the forecast beat the naive "
+            "\"same as last paper week\" guess in 1 of the 1 that had an earlier paper week "
+            "to compare against.</p>") in section
+    assert "TVD (total variation distance)" in section and "Log-loss is" in section
+    assert b.track_record_explainer() in text and b.track_record_explainer() in section
+    assert "No real weekend has been forecast and scored yet" not in section
+    # the rows carry the same numbers as the markdown, the model in <code>
+    assert "<td>2026-11-02</td>" in section and "<code>blend(0.5,1,1)</code>" in section
+    assert '<td class="n">3.050 / 3.200</td>' in section
+    assert '<td class="n">0.140 / 0.180</td>' in section
+    assert '<td class="n">3.300 / –</td>' in section and '<td class="n">0.210 / –</td>' in section
+    assert "Last 8 scored weekends" not in section       # two rows: nothing cut
+    # the sections around it are untouched
+    assert "<h2>1. Forecast field" in html and _section(html, 3).startswith("Movers</h2>")
+
+
+def test_track_record_table_is_cut_to_the_latest_weekends():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    weeks = [date(2026, 8, 3) + timedelta(days=7 * i) for i in range(b.TRACK_RECORD_ROWS + 2)]
+    inp.scores = [dict(SCORES[0], target_week=w.isoformat()) for w in weeks]
+    html = rh.render(inp, [], [])
+    tables = {t["name"]: t for t in _parse(html).tables}
+    assert tables["Track record"]["rows"] == b.TRACK_RECORD_ROWS
+    section = _section(html, 2)
+    assert f"{len(weeks)} real weekends forecast and scored so far" in section
+    assert f"in {len(weeks)} of them." in section
+    assert f"<p>Last {b.TRACK_RECORD_ROWS} scored weekends:</p>" in section
+    assert "<td>2026-08-03</td>" not in section and "<td>2026-08-10</td>" not in section
+    assert "<td>2026-08-17</td>" in section and f"<td>{weeks[-1].isoformat()}</td>" in section
+
+
+def test_track_record_without_scores_is_the_honesty_line_and_no_table(tmp_path):
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    html = rh.render(inp, [], [])
+    assert _parse(html).tables == []
+    section = _section(html, 2)
+    assert section.strip() == f"Track record</h2>\n<p>{b.TRACK_RECORD_EMPTY}</p>"
+    assert "<table" not in section and "Log-loss is" not in section
+    # the same line the markdown prints, from the same constant
+    text = b.render(inp)
+    md = text.split("## 2. Track record")[1].split("## 3. Movers")[0]
+    assert md.strip() == b.TRACK_RECORD_EMPTY
 
 
 # -- the matchup heatmap -----------------------------------------------------------

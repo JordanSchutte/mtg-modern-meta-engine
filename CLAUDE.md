@@ -61,8 +61,13 @@ usually have no data; tests use fixtures and never need it.
    files in commits. One concern per PR.
 9. **Never truncate, drop or rewrite a table as a "fix".** Changes to silver
    or gold are rebuilds from bronze, which is always possible.
-10. **Never merge your own PR.** Never force-push. Never edit a branch that
-    has a human commit on it (open a new branch instead).
+10. **Merging.** A PR merges only with the `test` check **completed and
+    successful on its current head** — never on "pending", never on a red
+    check, never on the assumption that it will pass (the token bypasses
+    branch protection, so this rule is the protection). Low-risk worker PRs
+    merge themselves (see *Auto-merge* below); everything else waits for
+    Jordan. Never force-push. Never edit a branch that has a human commit on
+    it (open a new branch instead).
 
 ## Working from the backlog (scheduled sessions)
 
@@ -79,6 +84,30 @@ own instructions name a specific issue, in which case take that one. Then:
    (`Closes #N`), with a short description of what changed and how it was
    verified. Draft PR if anything is unfinished.
 4. Comment on the issue with the PR link and any open questions.
+5. **Auto-merge, if the PR qualifies** (decided by Jordan, Dec 19 2026). A
+   worker PR qualifies when **all** hold: it closes an issue labeled
+   `ready`; it is not a draft; no file it changes is on the risky list
+   below; and the `test` check on its head commit is `completed` /
+   `success`. Then merge it yourself (`gh api -X PUT
+   repos/<repo>/pulls/<n>/merge -f merge_method=merge`), wait for CI first
+   (poll the head's check-runs; up to 20 minutes), and append one line to
+   the issue comment: "Auto-merged: <paths touched>". If the check is red,
+   fix it on the same branch if the cause is yours, otherwise leave the PR
+   open and say why. If the PR touches a risky path, leave it open and
+   write "Needs Jordan's review: <risky path>" in the PR description's
+   first line.
+
+   **Risky list — never auto-merged:** `.github/workflows/**` (what runs in
+   production); `config/archetypes/*.yml` (Jordan's rules — the period
+   rollover included); `src/mtgmeta/sources/melee/http.py` (politeness
+   pacing); `src/mtgmeta/sources/*/fetch.py` and anything that changes the
+   bronze layout or R2 prefixes; `pyproject.toml` dependencies;
+   `src/mtgmeta/mcp/**` (what Claude Desktop reads); `CLAUDE.md`,
+   `docs/ROADMAP.md`; any PR that adds or renames a column in a table the
+   MCP tools read (`position_forecast`, `field_forecast`, matchup and
+   summary tables) even if no listed path is touched — say so and leave it.
+   Everything else (brief and report text, forecast candidates, coverage,
+   parsers and discovery with fixture tests, docs, tests) is low-risk.
 
 If you cannot finish, push what you have as a draft PR and say what is left.
 If a decision is needed that you can't make from this file, the code or the
@@ -86,8 +115,8 @@ issue, **do not guess**: write the question as a comment on the issue, add
 the label **`needs-jordan`**, remove `ready`, and stop. Do the preparatory
 work first so the question is concrete.
 
-**One issue per session, then stop.** Once the PR is open and the issue has
-its comment, the session is finished — do not start a second issue even if
+**One issue per session, then stop.** Once the PR is open (and merged, if it
+qualified) and the issue has its comment, the session is finished — do not start a second issue even if
 time remains. Do not refactor beyond what the issue needs.
 
 When an issue leaves a design choice open and you can make a reasonable call,
@@ -129,8 +158,10 @@ When asked to check on the platform:
 
 Post one comment on the standing issue titled **"Status"** (create it if
 missing): green/red per workflow, anything that failed and why (read the
-log), counts from the reports, the chosen forecast model and any flip, and
-what needs Jordan. If nothing is wrong, one line. A transient network
+log), counts from the reports, the chosen forecast model and any flip, the
+PRs that **auto-merged** since the previous Status comment (number, title,
+paths — Jordan reads this digest instead of each PR), the PRs waiting for
+his review, and what needs Jordan. If nothing is wrong, one line. A transient network
 timeout that the next run recovered from is not a problem; a run that failed
 twice in a row is.
 

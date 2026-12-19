@@ -196,3 +196,36 @@ def test_no_hub_fails_loudly_and_keeps_the_page(monkeypatch, short_waits, tmp_pa
     state = json.loads(line.split("failure: ", 1)[1])
     assert state["searchHub"] is False and state["signalr_core"] is False
     assert {"scripts_external", "scripts_gated", "cookies", "dialogs"} <= set(state)
+
+
+def test_capture_hook_records_core_signalr_calls():
+    """The init script hooks window.signalR as the page assigns it and records the
+    connections built and the invoke/send calls made (name + arguments)."""
+    from playwright.sync_api import sync_playwright
+
+    fake = """
+    <html><body><script>
+      window.signalR = { HubConnectionBuilder: class {
+        withUrl(u) { this.u = u; return this; }
+        build() { return { baseUrl: this.u, state: 'Connected', _methods: {receiveresponse: []},
+                           invoke(name, ...args) { return Promise.resolve(args.length); },
+                           send(name, ...args) { return Promise.resolve(); } }; }
+      } };
+      const c = new signalR.HubConnectionBuilder().withUrl('/hubs/search').build();
+      c.invoke('Search', 'tok', 1, {page: 2}).then(n => { window.__n = n; });
+      c.send('Ping');
+    </script></body></html>"""
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context()
+        ctx.add_init_script(discovery._CAPTURE_HUB_SCRIPT)
+        page = ctx.new_page()
+        page.set_content(fake)
+        page.wait_for_function("() => window.__n !== undefined")
+        state = page.evaluate(discovery._HUB_CAPTURE_STATE_JS)
+        browser.close()
+    assert state["hooked"] is True
+    assert state["connections"] == [{"url": "/hubs/search", "state": "Connected",
+                                     "handlers": ["receiveresponse"]}]
+    assert [c["name"] for c in state["calls"]] == ["Search", "Ping"]
+    assert json.loads(state["calls"][0]["args"]) == ["tok", 1, {"page": 2}]

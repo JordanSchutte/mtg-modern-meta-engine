@@ -156,6 +156,63 @@ class DiscoveryResult:
 
 # Runs before Melee's scripts: forget any saved location and deny geolocation,
 # so results are global and newest-first rather than sorted by distance.
+# Melee's search page moved from the jQuery SignalR client ($.connection.searchHub)
+# to the ASP.NET Core one (window.signalR) in late 2026. Until discovery speaks the
+# new protocol, hook the client as it loads: keep every connection the page builds
+# and every invoke/send it makes (name + arguments), so the page's own start-up
+# search shows us the hub URL, the method and the argument shape.
+_CAPTURE_HUB_SCRIPT = """
+(() => {
+  window.__mmeHub = { built: [], calls: [], hooked: false };
+  const hook = (sr) => {
+    if (!sr || !sr.HubConnectionBuilder || sr.__mmeHooked) return;
+    sr.__mmeHooked = true; window.__mmeHub.hooked = true;
+    const build = sr.HubConnectionBuilder.prototype.build;
+    sr.HubConnectionBuilder.prototype.build = function () {
+      const conn = build.apply(this, arguments);
+      window.__mmeHub.built.push(conn);
+      for (const m of ['invoke', 'send', 'stream']) {
+        if (typeof conn[m] !== 'function') continue;
+        const orig = conn[m].bind(conn);
+        conn[m] = (name, ...args) => {
+          let a = ''; try { a = JSON.stringify(args).slice(0, 1500); } catch (e) { a = String(e); }
+          window.__mmeHub.calls.push({ via: m, name, args: a });
+          return orig(name, ...args);
+        };
+      }
+      return conn;
+    };
+  };
+  if (window.signalR) { hook(window.signalR); return; }
+  let v;
+  Object.defineProperty(window, 'signalR', { configurable: true, enumerable: true,
+    get: () => v, set: (x) => { v = x; try { hook(x); } catch (e) {} } });
+})();
+"""
+
+_HUB_CAPTURE_STATE_JS = """async () => {
+  const h = window.__mmeHub || {};
+  const conns = (h.built || []).map(c => ({
+    url: c.baseUrl || (c.connection && c.connection.baseUrl) || null,
+    state: c.state || (c.connection && c.connection.connectionState) || null,
+    handlers: Object.keys(c._methods || {}),
+  }));
+  const out = { hooked: !!h.hooked, connections: conns, calls: h.calls || [], script: [] };
+  const srcs = Array.from(document.scripts).map(s => s.src).filter(u => /Search\\//i.test(u));
+  for (const u of srcs.slice(0, 2)) {
+    try {
+      const text = await (await fetch(u)).text();
+      const re = /HubConnectionBuilder|withUrl|\\.invoke\\(|\\.send\\(|\\.on\\(|\\.start\\(/g;
+      let m, n = 0;
+      while ((m = re.exec(text)) && n < 12) {
+        out.script.push(text.slice(Math.max(0, m.index - 120), m.index + 200));
+        n += 1;
+      }
+    } catch (e) { out.script.push('fetch failed: ' + e); }
+  }
+  return out;
+}"""
+
 _NO_LOCATION_SCRIPT = """
 try { localStorage.removeItem('flattsware.location'); } catch (e) {}
 Object.defineProperty(navigator, 'geolocation', { value: {
@@ -267,6 +324,12 @@ def _log_page_state(page) -> dict | None:
         log.warning("could not read the page state: %s", exc)
         return None
     log.warning("search page state at failure: %s", json.dumps(state, sort_keys=True)[:4000])
+    try:
+        hub = page.evaluate(_HUB_CAPTURE_STATE_JS)
+        log.warning("core SignalR capture at failure: %s", json.dumps(hub)[:12000])
+        state["core_signalr"] = hub
+    except Exception as exc:  # noqa: BLE001
+        log.warning("could not read the core SignalR capture: %s", exc)
     return state
 
 
@@ -326,6 +389,7 @@ def discover(
         # present the same browser UA in both modes.
         context = browser.new_context(permissions=[], user_agent=BROWSER_UA)
         context.add_init_script(_NO_LOCATION_SCRIPT)
+        context.add_init_script(_CAPTURE_HUB_SCRIPT)
         page = context.new_page()
         page.goto(url, wait_until="domcontentloaded")
         try:

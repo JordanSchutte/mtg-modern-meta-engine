@@ -182,11 +182,17 @@ def test_accepts_cookie_consent_then_finds_the_hub(monkeypatch, short_waits):
     assert walled.stop_reason == plain.stop_reason
 
 
-def test_no_hub_fails_loudly_and_keeps_the_page(monkeypatch, short_waits, tmp_path):
+def test_no_hub_fails_loudly_and_keeps_the_page(monkeypatch, short_waits, tmp_path, caplog):
     monkeypatch.setenv("DATA_ROOT", str(tmp_path))
     _serve(monkeypatch, DEAD_PAGE)
-    with pytest.raises(ContractError, match="never set up its SignalR searchHub"):
+    with caplog.at_level("WARNING"), \
+            pytest.raises(ContractError, match="never set up its SignalR searchHub"):
         _run(since=datetime(2026, 9, 1, tzinfo=UTC))
     saved = list((tmp_path / "discovery").glob("search-page-*.html"))
     assert len(saved) == 1
     assert "Something else entirely" in saved[0].read_text(encoding="utf-8")
+    # the log says what the page's JS world looked like, so a run's log is enough to diagnose
+    line = next(r.message for r in caplog.records if "search page state at failure" in r.message)
+    state = json.loads(line.split("failure: ", 1)[1])
+    assert state["searchHub"] is False and state["signalr_core"] is False
+    assert {"scripts_external", "scripts_gated", "cookies", "dialogs"} <= set(state)

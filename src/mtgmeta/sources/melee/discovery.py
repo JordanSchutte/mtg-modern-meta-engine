@@ -230,6 +230,46 @@ def _accept_cookie_consent(page) -> bool:
     return False
 
 
+_PAGE_STATE_JS = """() => {
+  const scripts = Array.from(document.scripts);
+  const src = s => (s.src || '').split('?')[0].split('/').slice(-2).join('/');
+  const gated = scripts.filter(s => s.type && !/javascript|module/i.test(s.type));
+  const inline = scripts.filter(s => !s.src).map(s => s.text || '');
+  const mentions = re => inline.filter(t => re.test(t)).length;
+  return {
+    jquery: !!window.$, signalr_jquery: !!(window.$ && $.signalR),
+    connection: !!(window.$ && $.connection),
+    searchHub: !!(window.$ && $.connection && $.connection.searchHub),
+    proxies: (window.$ && $.connection && $.connection.hub && $.connection.hub.proxies)
+      ? Object.keys($.connection.hub.proxies) : null,
+    signalr_core: !!window.signalR,
+    scripts_external: scripts.filter(s => s.src).map(src),
+    scripts_gated: gated.map(s => ({type: s.type, src: src(s),
+      attrs: Array.from(s.attributes).filter(a => /^data-/.test(a.name))
+        .map(a => a.name + '=' + a.value).join(' ')})),
+    inline_mentioning_hub: mentions(/searchHub|signalr|\\$\\.connection/i),
+    cookies: document.cookie.split(';').map(c => c.trim().split('=')[0]).filter(Boolean),
+    dialogs: Array.from(document.querySelectorAll(
+        '[role=dialog], .modal.show, .cc-window, #onetrust-banner-sdk'))
+      .map(d => (d.id || d.className || d.tagName) + ':'
+        + (d.innerText || '').slice(0, 60).replace(/\\s+/g, ' ')),
+  };
+}"""
+
+
+def _log_page_state(page) -> dict | None:
+    """Log what the page's JS world looks like when the hub never appeared, so
+    a run's log says *why* (consent manager still gating scripts, a SignalR
+    client we don't know, a dialog still up) without opening the artifact."""
+    try:
+        state = page.evaluate(_PAGE_STATE_JS)
+    except Exception as exc:  # noqa: BLE001 - diagnostics never mask the ContractError
+        log.warning("could not read the page state: %s", exc)
+        return None
+    log.warning("search page state at failure: %s", json.dumps(state, sort_keys=True)[:4000])
+    return state
+
+
 def _save_search_page(page, dump_dir: Path | None) -> Path | None:
     """Keep the markup of a search page whose hub never came up, for diagnosis.
 
@@ -302,6 +342,7 @@ def discover(
             title = page.title()
             body = page.evaluate("() => (document.body && document.body.innerText) || ''")
             _save_search_page(page, dump_dir)
+            _log_page_state(page)
             require(False, SOURCE, "search page never set up its SignalR searchHub",
                     f"{'headless' if not headed else 'headed'} browser got title={title!r}, "
                     f"body starts {body[:200]!r}")

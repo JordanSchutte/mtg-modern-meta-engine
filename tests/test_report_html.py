@@ -92,6 +92,14 @@ def test_report_renders_the_fixture_with_three_tables_and_nothing_external(tmp_p
                                                  "Paper, last 2 wks", "MTGO, last 2 wks"]
     assert tables["Position"]["rows"] == 3                            # A, B and the added C
     assert tables["Position"]["classes"] == ["low", "", ""]           # C first by WR, greyed
+    # #31: the saturation column, rendered as in the markdown (A never saturates, B is
+    # already under 50%, C predates the column), explained in the paragraph above the table
+    assert tables["Position"]["head"] == ["Archetype", "Expected WR", "Favored up to",
+                                          "Coverage", "Forecast share", "Matches"]
+    assert '<td class="n">&gt; 100%</td>' in html and '<td class="n">~0%</td>' in html
+    assert '<td class="n">–</td>' in html
+    assert html.index("Favored up to ~X% of the field: the share at which") < html.index(
+        'aria-label="Position"')
     assert tables["Matchup swings"]["rows"] == 1
     assert tables["Paper events this week"]["rows"] == 1
 

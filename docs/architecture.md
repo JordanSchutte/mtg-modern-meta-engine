@@ -148,6 +148,34 @@ forecast field: each archetype's expected match win rate against the field it
 will actually meet, with `matchup_coverage` saying how much of that field has
 a known matchup. The MCP tools `forecast()` and `recommend()` read these.
 
+**Saturation share** (`saturation_share`, additive column on
+`position_forecast`; `gold/forecast.saturation`,
+[#31](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/31)) is
+the share of the field at which a deck stops being favored, if the field
+adapts *one for one*: hold the deck at share *s*; below its forecast share
+*s₀* the rest of the field is today's forecast scaled to 1 − *s*; every point
+of share above *s₀* comes out of that proportional slice and goes to the decks
+that beat it (its predators, split by share × margin over 50%); the mirror
+counts 50% as in `position`. The column is the smallest *s* on a 1-point grid
+where expected win rate ≤ 50% (a deck everyone beats reads 0%), or `null` when
+the deck is still favored at every share short of the whole field — a deck
+nobody beats has no predator for the switchers to join. People see it as
+"favored up to ~34% of the field" / "> 100%" in `recommend()`
+(`favored_up_to` beside the number), the brief's Best-positioned table and the
+page's position table, with the one-sentence explanation where the table first
+appears. Why this definition: the roadmap's original "everything else
+proportional" and the first "tilt the rest toward the predators" both leave the
+deck's win rate against the rest of the field a constant *W*, so expected
+WR(*s*) = 0.5·*s* + (1 − *s*)·*W* only crosses 50% at *s* = 100% — every
+favored deck read "> 100%", every other 0%, nothing in between. The pull toward
+the predators has to grow with the deck, and tying it one for one to the deck's
+own growth does that with no tunable parameter (the hidden assumption is the
+1:1 exchange rate). Hand-checkable example, in the tests: A beats B 60%, loses
+to C 40%, forecast A 20% / B 50% / C 30% → expected WR(*s*) = 0.55 − 0.15·*s*,
+50% at *s* = 1/3, 34% on the grid. On a thin period (the `2026-11-30` matrix
+until paper returns) most decks will read 0% or "> 100%" because their
+matchups sit near 50%; that is the data, not a bug.
+
 ### Forecast history
 
 `field_forecast.parquet` is only ever the latest forecast, so `forecast.write`

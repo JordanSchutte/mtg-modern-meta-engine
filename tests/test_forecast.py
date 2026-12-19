@@ -83,10 +83,67 @@ def test_position_weights_matrix_by_forecast(tmp_path):
     assert abs(by["B"]["expected_wr"] - (0.2 * 0.3 + 0.1 + 0.36)) < 1e-9
     assert pos[0]["archetype"] == "B" and by["A"]["matchup_coverage"] == 1.0
     assert by["A"]["current_share"] == 1 / 3
+    # saturation (#31) rides along. A is under 50% against the field as it is (60% C
+    # beats it) -> 0%. C is exactly 50% against the others (0.6 vs A, 0.4 vs B, equal
+    # shares) -> 0%. B: 52.5% vs the proportional rest, A its only predator at 30%, so
+    # expected WR(s) = 0.57 - 0.25 s, which reaches 50% at s = 28%.
+    assert by["A"]["saturation_share"] == 0.0 and by["C"]["saturation_share"] == 0.0
+    assert by["B"]["saturation_share"] == 0.28
     written = fc.write(fc.Backtest([], {}, None), field, pos, tmp_path)
     # no target_week on these rows, so there is nothing to date the history copy by
     assert set(written) == {"field_forecast", "position_forecast"}
     assert Path(written["position_forecast"]).exists()
+    table = pq.read_table(written["position_forecast"])
+    assert "saturation_share" in table.column_names            # the additive column
+    assert table.schema.field("saturation_share").type == pa.float64()
+    assert {r["archetype"]: r["saturation_share"] for r in table.to_pylist()} == \
+        {"A": 0.0, "B": 0.28, "C": 0.0}
+    # None ("> 100%") is a null in the column, which stays a double even when nothing
+    # saturates (the thin-period case), so the MCP views see one schema week to week
+    mixed = [dict(p, saturation_share=None if p["archetype"] == "C" else p["saturation_share"])
+             for p in pos]
+    fc.write(fc.Backtest([], {}, None), field, mixed, tmp_path)
+    back = {r["archetype"]: r["saturation_share"]
+            for r in pq.read_table(written["position_forecast"]).to_pylist()}
+    assert back["C"] is None and back["B"] == 0.28
+    none = [dict(p, saturation_share=None) for p in pos]
+    fc.write(fc.Backtest([], {}, None), field, none, tmp_path)
+    assert pq.read_schema(written["position_forecast"]).field("saturation_share").type == \
+        pa.float64()
+
+
+def test_saturation_one_for_one_switch():
+    """The worked example from issue #31: A beats B 60%, loses to C 40%, forecast
+    A 20% / B 50% / C 30%. Every point A gains above 20% goes to C, so expected
+    WR(s) = 0.5 s + (1.2 - 2 s) 0.525 + (s - 0.2) 0.4 = 0.55 - 0.15 s, which crosses 50% at
+    s = 1/3 -> 34% on the 1-point grid."""
+    share = {"A": 0.2, "B": 0.5, "C": 0.3}
+    assert fc.saturation({"B": 0.6, "C": 0.4}, share, "A") == 0.34
+    # the mirror row, when the matrix hands it over, is skipped as in position()
+    assert fc.saturation({"A": 0.5, "B": 0.6, "C": 0.4}, share, "A") == 0.34
+    # a deck everyone beats is already under 50% at s = 0
+    assert fc.saturation({"B": 0.45, "C": 0.4}, share, "A") == 0.0
+    # a deck nobody beats never saturates: the switchers have nowhere to go
+    assert fc.saturation({"B": 0.6, "C": 0.55}, share, "A") is None
+    # no known opponent in the field: nothing to say
+    assert fc.saturation({}, share, "A") is None
+    assert fc.saturation({"B": 0.6}, {"A": 1.0}, "A") is None
+    # two predators split the switchers by share x margin: C (0.2 x 0.1) and D (0.1 x 0.2)
+    # weigh the same, so the switchers meet 35% on average, and A saturates sooner than
+    # with C alone
+    two = fc.saturation({"B": 0.6, "C": 0.4, "D": 0.3},
+                        {"A": 0.2, "B": 0.5, "C": 0.2, "D": 0.1}, "A")
+    assert two is not None and two < 0.34
+    # rendering for people
+    assert fc.format_saturation(0.34) == "~34%" and fc.format_saturation(None) == "> 100%"
+    assert fc.format_saturation(0.0) == "~0%"
+    # the text report carries the column
+    pos = [{"archetype": "A", "expected_wr": 0.52, "matchup_coverage": 1.0,
+            "forecast_share": 0.2, "matches": 10, "saturation_share": 0.34},
+           {"archetype": "C", "expected_wr": 0.51, "matchup_coverage": 1.0,
+            "forecast_share": 0.3, "matches": 10, "saturation_share": None}]
+    text = fc.report(fc.Backtest([], {}, None), [], pos)
+    assert "favored to" in text and "~34%" in text and "> 100%" in text
 
 
 def test_mcp_tables_point_at_written_forecast_files(tmp_path):

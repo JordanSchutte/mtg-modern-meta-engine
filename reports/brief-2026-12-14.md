@@ -6,7 +6,9 @@ _Rules period: **2026-11-30** (`config/archetypes/modern-2026-11-30.yml`) — th
 
 ## 1. Forecast field for the weekend of 2026-12-19
 
-Model: `blend(0.5,1,1)` — 50% paper (recent weeks weighted more, half-life 1 week(s)) + 50% recent MTGO lists (last 1 week(s)). Chosen by backtest over 6 past paper week(s): its log-loss was 3.149 against 3.186 for the paper-only baseline (`paper_last`). Log-loss measures how surprised the model was by the lists that actually showed up (lower is better; 0 would mean it called every list).
+Model: `blend(0.5,1,1)` — 50% paper (recent weeks weighted more, half-life 1 week(s): the age at which a week's weight has halved) + 50% recent MTGO lists (last 1 week(s)). Chosen by backtest over 6 past paper week(s): its log-loss was 3.149 against 3.186 for the paper-only baseline (`paper_last`). Log-loss measures how surprised the model was by the lists that actually showed up (lower is better; 0 would mean it called every list).
+
+No paper event of the current rules period (from 2026-11-30) has published lists yet, so this forecast is the MTGO field alone (`mtgo_recent(1)`); paper blends back in as events publish.
 
 | Archetype | Forecast share | Paper, last 2 wks | MTGO, last 2 wks |
 | --- | ---: | ---: | ---: |
@@ -60,5 +62,7 @@ Matchups with at least 30 matches whose shrunk win rate moved 3 points or more o
 ## 6. Data notes
 
 Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 18 event(s) fetched with 525 lists.
+
+Most recent Melee event with ≥ 150 classified lists (the forecast's bar for a paper week it can score): 2026-10-17 (MTG SEA Championship Final 2026-27 Round 1), 63 days ago.
 
 <!-- mtgmeta-brief {"field": {"Affinity": 0.073756, "Amulet Titan": 0.044597, "Azorius Control": 0.056604, "Blink": 0.037736, "Creativity": 0.005146, "Death's Shadow": 0.003431, "Devoted Druid": 0.003431, "Dimir Midrange": 0.06518, "Domain Zoo": 0.013722, "Eldrazi Aggro": 0.012007, "Eldrazi Tron": 0.09434, "Energy": 0.161235, "Esper Midrange": 0.025729, "Fight Rigging": 0.005146, "Goyf Fling": 0.013722, "Green Tron": 0.003431, "Grinding Station": 0.008576, "Hollow One": 0.001715, "Izzet Prowess": 0.051458, "Living End": 0.037736, "Merfolk": 0.003431, "Mill": 0.003431, "Nantuko Combo": 0.003431, "Necro": 0.020583, "Neobrand": 0.012007, "Phoenix": 0.070326, "Ponza": 0.018868, "Reanimator": 0.051458, "Rhinos": 0.001715, "Ritual Oculus": 0.003431, "Ritual Omnath": 0.017153, "Ruby Storm": 0.048027, "Samwise Combo": 0.008576, "Tameshi Belcher": 0.008576, "Wizards": 0.003431, "Yawgmoth": 0.006861}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-14"} -->

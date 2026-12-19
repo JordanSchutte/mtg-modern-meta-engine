@@ -16,6 +16,7 @@ import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
 
+from mtgmeta.contracts import ContractError  # noqa: E402
 from mtgmeta.sources.melee import discovery  # noqa: E402
 
 TOTAL_PAGES = 12  # 96 events, newest first, one every 2 days going back
@@ -38,10 +39,10 @@ def _events_json() -> list[dict]:
     return rows
 
 
-FAKE_PAGE = """<!doctype html><html><body>
-<input name="__RequestVerificationToken" value="tok">
-<script>
-const ROWS = %s;
+# The hub set-up script, shared by the plain page and the consent-wall page.
+# ``__ROWS__`` is replaced with the events JSON.
+HUB_SCRIPT = """
+const ROWS = __ROWS__;
 const handlers = [];
 window.$ = function (sel) { return { val: () => 'tok' }; };
 $.signalR = { connectionState: { connected: 1, disconnected: 4 } };
@@ -58,16 +59,48 @@ $.connection = {
     else send('tournamentSearchResults', { Code: 404, Json: null }, 2);
     send('searchCompleted', {}, 3);
   } } },
-};
+};"""
+
+FAKE_PAGE = """<!doctype html><html><body>
+<input name="__RequestVerificationToken" value="tok">
+<script>__HUB__</script></body></html>"""
+
+# What Melee has served since 2026-11-30: a consent dialog that holds the page's
+# scripts back until "Accept All Cookies" is clicked. The prose quotes the
+# button's label, as the real dialog does.
+CONSENT_PAGE = """<!doctype html><html><body>
+<input name="__RequestVerificationToken" value="tok">
+<div role="dialog" id="consent">
+  <h2>Your Privacy Matters</h2>
+  <p>When you click on "Accept All Cookies," you consent to Melee.gg saving cookies.</p>
+  <button id="settings">Cookie Preferences</button>
+  <button id="accept">Accept All Cookies</button>
+</div>
+<script>
+document.getElementById('accept').addEventListener('click', () => {
+  document.getElementById('consent').remove();
+  const s = document.createElement('script');
+  s.textContent = __HUB_JSON__;
+  document.body.appendChild(s);
+});
 </script></body></html>"""
 
+# A page that never sets up the hub at all.
+DEAD_PAGE = """<!doctype html><html><head><title>Find Events</title></head>
+<body><p>Something else entirely</p></body></html>"""
 
-@pytest.fixture
-def fake_melee(monkeypatch):
-    """Route melee.gg to the fake page and use whatever Chromium is installed."""
+
+def _hub() -> str:
+    return HUB_SCRIPT.replace("__ROWS__", json.dumps(_events_json()))
+
+
+def _page(template: str) -> str:
+    return template.replace("__HUB_JSON__", json.dumps(_hub())).replace("__HUB__", _hub())
+
+
+def _serve(monkeypatch, html: str) -> None:
+    """Route melee.gg to ``html`` and use whatever Chromium is installed."""
     from playwright.sync_api import sync_playwright as real_sync_playwright
-
-    html = FAKE_PAGE % json.dumps(_events_json())
 
     class Wrapped:
         def __enter__(self):
@@ -101,6 +134,18 @@ def fake_melee(monkeypatch):
     monkeypatch.setattr("playwright.sync_api.sync_playwright", lambda: Wrapped())
 
 
+@pytest.fixture
+def fake_melee(monkeypatch):
+    _serve(monkeypatch, _page(FAKE_PAGE))
+
+
+@pytest.fixture
+def short_waits(monkeypatch):
+    """Keep the hub waits short so the failure path doesn't take 35 s."""
+    monkeypatch.setattr(discovery, "_FIRST_HUB_WAIT_MS", 1_000)
+    monkeypatch.setattr(discovery, "_HUB_WAIT_MS", 3_000)
+
+
 def _run(**kw):
     try:
         return discovery.discover(page_wait_seconds=0.0, headed=False, **kw)
@@ -124,3 +169,24 @@ def test_stops_when_melee_runs_out(fake_melee):
     result = _run(since=datetime(2020, 1, 1, tzinfo=UTC), min_players=100)
     assert result.stop_reason == f"no more results after {TOTAL_PAGES} pages"
     assert len(result.scanned) == TOTAL_PAGES * 8
+
+
+def test_accepts_cookie_consent_then_finds_the_hub(monkeypatch, short_waits):
+    since = datetime(2026, 9, 1, tzinfo=UTC)
+    _serve(monkeypatch, _page(FAKE_PAGE))
+    plain = _run(since=since, min_players=100, stop_after_old=16)
+    _serve(monkeypatch, _page(CONSENT_PAGE))
+    walled = _run(since=since, min_players=100, stop_after_old=16)
+    assert walled.selected == plain.selected
+    assert walled.scanned == plain.scanned
+    assert walled.stop_reason == plain.stop_reason
+
+
+def test_no_hub_fails_loudly_and_keeps_the_page(monkeypatch, short_waits, tmp_path):
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    _serve(monkeypatch, DEAD_PAGE)
+    with pytest.raises(ContractError, match="never set up its SignalR searchHub"):
+        _run(since=datetime(2026, 9, 1, tzinfo=UTC))
+    saved = list((tmp_path / "discovery").glob("search-page-*.html"))
+    assert len(saved) == 1
+    assert "Something else entirely" in saved[0].read_text(encoding="utf-8")

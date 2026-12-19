@@ -9,6 +9,8 @@ import pyarrow.parquet as pq
 
 from mtgmeta.gold import forecast as fc
 from mtgmeta.gold.matrix import gold_root
+from mtgmeta.silver.melee import silver_root as melee_root
+from mtgmeta.silver.mtgo import silver_root as mtgo_root
 
 W = [date(2026, 9, 7), date(2026, 9, 14), date(2026, 9, 21), date(2026, 9, 28),
      date(2026, 10, 5), date(2026, 10, 12)]
@@ -212,3 +214,146 @@ def test_result_weights_and_results_models():
     assert field[0]["archetype"] == "B" and field[0]["mtgo_results_recent"] > \
         field[0]["mtgo_recent"]
     assert "best of each family" in fc.report(bt, field, [])
+
+
+# -- period-aware field (issue #53) -------------------------------------------
+
+START = date(2026, 10, 5)      # W[4]: a Monday, the new period's first week
+
+
+def _rules(folder: Path, *starts: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for s in starts:
+        (folder / f"modern-{s}.yml").write_text("format: Modern\nrules: []\n")
+    return folder
+
+
+def test_field_uses_only_weeks_in_the_current_period():
+    """(a) Paper before and after the period start: the dead deck D, played only before,
+    is not in the forecast; the backtest (c) still scores the pre-period weeks."""
+    paper = {W[0]: Counter(A=100, D=100), W[1]: Counter(A=100, D=100),
+             W[2]: Counter(A=100, D=100), W[3]: Counter(A=100, D=100),
+             W[4]: Counter(A=120, B=80), W[5]: Counter(A=110, B=90)}
+    mtgo = {w: Counter(A=20, D=20) for w in W[:4]} | {w: Counter(A=10, B=10) for w in W[4:]}
+    bt = fc.backtest(paper, mtgo, min_lists=100)
+    assert {r["week"] for r in bt.rows} == {w.isoformat() for w in W[3:]}     # (c)
+    t = date(2026, 10, 19)
+    field = fc.forecast_field(paper, mtgo, bt, t, START)
+    names = {f["archetype"] for f in field}
+    assert "D" not in names and names == {"A", "B"}
+    assert abs(sum(f["share"] for f in field) - 1) < 1e-9
+    assert field[0]["model"] == bt.best
+    by = {f["archetype"]: f for f in field}
+    # paper_recent / mtgo_recent are over the period's weeks too
+    assert abs(by["A"]["paper_recent"] - 230 / 400) < 1e-9 and by["A"]["mtgo_recent"] == 0.5
+    # unfiltered, the same model still carries D: the filter is what drops it
+    unfiltered = fc.forecast_field(paper, mtgo, bt, t)
+    assert "D" in {f["archetype"] for f in unfiltered}
+    # a week straddling the start counts as new-period only if its Monday is on/after it
+    p, m = fc.period_series(paper, fc.MtgoSeries(mtgo, mtgo), START - timedelta(days=3))
+    assert set(p) == set(W[4:]) and set(m.lists) == set(m.results) == set(W[4:])
+    assert fc.period_series(paper, mtgo, None) == (paper, mtgo)
+
+
+def test_mtgo_only_period_gives_the_mtgo_field():
+    """(b) Paper only before the start, MTGO after: a blend forecasts mtgo_recent(k),
+    and with no backtest winner the fallback is mtgo_recent(2), never an empty field."""
+    paper = {w: Counter(A=100, D=100) for w in W[:4]}
+    lists = {W[4]: Counter(A=30, B=10), W[5]: Counter(A=20, B=20)}
+    mtgo = fc.MtgoSeries(lists, lists)
+    t = date(2026, 10, 19)
+    cur_paper, cur_mtgo = fc.period_series(paper, mtgo, START)
+    assert cur_paper == {} and set(cur_mtgo.lists) == set(W[4:])
+    want = fc.mtgo_recent(2)(cur_paper, cur_mtgo, t)
+    assert want == {"A": 0.625, "B": 0.375}
+    assert fc.blend(0.5, 2, 2)(cur_paper, cur_mtgo, t) == want
+    assert fc.blend_r(0.3, 1, 2)(cur_paper, cur_mtgo, t) == want
+    # the fallback path: nothing to backtest
+    field = fc.forecast_field(paper, mtgo, fc.Backtest([], {}, None), t, START)
+    assert {f["archetype"]: f["share"] for f in field} == want
+    assert field[0]["model"] == "mtgo_recent(2)" and field[0]["paper_recent"] == 0.0
+    assert "using mtgo_recent(2) (no paper lists" in fc.report(fc.Backtest([], {}, None),
+                                                               field, [])
+    # a paper-only winner has nothing to work from, so the MTGO field stands in
+    for best in ("paper_last", "paper_ewma(2)", "momentum(1,0.5)"):
+        bt = fc.Backtest([], {best: {"weeks": 3, "log_loss": 1.0, "tvd": 0.1}}, best)
+        field = fc.forecast_field(paper, mtgo, bt, t, START)
+        assert {f["archetype"]: f["share"] for f in field} == want
+        assert field[0]["model"] == "mtgo_recent(2)"
+        assert f"{best} has no paper lists" in fc.report(bt, field, [])
+    # with paper in the period the defaults are as before
+    assert fc.choose_model(fc.Backtest([], {}, None), {W[4]: Counter(A=1)}).__name__ == \
+        "paper_ewma(2)"
+    # nothing in the period at all -> no field
+    assert fc.forecast_field(paper, {}, fc.Backtest([], {}, None), t, START) == []
+
+
+def test_current_period_comes_from_the_rules_folder(tmp_path):
+    """(d) Two files, the newer dated in the past -> the newer; a file dated in the
+    future never; no folder -> the paper-derived fallback."""
+    folder = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30", "2027-03-02")
+    (folder / "modern-2027-01-01.draft.yml").write_text("rules: []\n")   # drafts never count
+    assert fc.current_period(folder, date(2026, 12, 19), "2026-05-18") == "2026-11-30"
+    assert fc.current_period(folder, date(2026, 11, 30)) == "2026-11-30"   # the start day
+    assert fc.current_period(folder, date(2026, 11, 29)) == "2026-05-18"
+    assert fc.current_period(folder, date(2027, 1, 2)) == "2026-11-30"    # draft ignored
+    # before every file nothing applies: the fallback, never the future file
+    assert fc.current_period(folder, date(2026, 1, 1), "fallback") == "fallback"
+    assert fc.current_period(folder, date(2026, 1, 1)) is None
+    assert fc.current_period(tmp_path / "nowhere", date(2026, 12, 19), "2026-05-18") == \
+        "2026-05-18"
+    assert fc.current_period(None, date(2026, 12, 19)) is None
+    assert fc.period_start("2026-11-30") == date(2026, 11, 30)
+    assert fc.period_start(None) is None and fc.period_start("odd") is None
+
+
+def test_run_forecasts_from_the_new_period_while_paper_is_dark(tmp_path):
+    """End to end on silver: paper lists only in the old period, MTGO lists in the new
+    one -> the field is the new period's MTGO field, positioned against the new
+    period's matrix (which only knows its own archetypes)."""
+    old, new = "modern-2026-05-18.yml", "modern-2026-11-30.yml"
+    m = melee_root(tmp_path)
+    _w(m / "events.parquet", [{"tournament_id": 1, "start": "2026-10-17T09:00:00"}])
+    _w(m / "decklists.parquet", [{"decklist_id": f"p{i}", "usable": True, "first_tournament_id": 1,
+                                  "format": "Modern"} for i in range(4)])
+    _w(m / "decklist_archetypes.parquet", [{"decklist_id": f"p{i}", "archetype": a,
+                                            "rules_file": old}
+                                           for i, a in enumerate("AADD")])
+    o = mtgo_root(tmp_path)
+    _w(o / "events.parquet", [{"site_name": "chal", "type": "TOURNAMENT"}])
+    _w(o / "decklists.parquet", [{"decklist_id": f"m{i}", "site_name": "chal", "usable": True,
+                                  "day": "2026-12-13", "rank": i + 1} for i in range(4)])
+    _w(o / "decklist_archetypes.parquet", [{"decklist_id": f"m{i}", "archetype": a,
+                                            "rules_file": new}
+                                           for i, a in enumerate("AAAB")])
+    gold = gold_root(tmp_path)
+    _w(gold / "matchups.parquet", [
+        {"period": "2026-05-18", "archetype": "A", "opponent": "D", "win_rate_shrunk": 0.6,
+         "matches": 50},
+        {"period": "2026-05-18", "archetype": "D", "opponent": "A", "win_rate_shrunk": 0.4,
+         "matches": 50},
+        {"period": "2026-11-30", "archetype": "A", "opponent": "B", "win_rate_shrunk": 0.55,
+         "matches": 5},
+        {"period": "2026-11-30", "archetype": "B", "opponent": "A", "win_rate_shrunk": 0.45,
+         "matches": 5}])
+    today = date(2026, 12, 19)
+    rules = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30")
+    paper, mtgo, paper_period = fc.load_series(tmp_path)
+    assert paper_period == "2026-05-18" and set(mtgo.lists) == {date(2026, 12, 7)}
+    bt, field, pos = fc.run(tmp_path, today=today, config_dir=rules)
+    assert bt.best is None
+    assert {f["archetype"]: f["share"] for f in field} == {"A": 0.75, "B": 0.25}
+    assert field[0]["model"] == "mtgo_recent(2)" and field[0]["target_week"] == "2026-12-14"
+    assert all(f["paper_recent"] == 0.0 for f in field)
+    assert {p["archetype"] for p in pos} == {"A", "B"}          # the 2026-11-30 matrix
+    assert "no paper lists in this rules period" in fc.report(bt, field, pos)
+    # no rules folder: the paper-derived period (2026-05-18), so nothing is filtered out,
+    # the default paper_ewma(2) applies and positioning reads the old matrix
+    bt, field, pos = fc.run(tmp_path, today=today, config_dir=tmp_path / "nowhere")
+    assert {f["archetype"] for f in field} == {"A", "D"} and field[0]["model"] == "paper_ewma(2)"
+    assert {p["archetype"] for p in pos} == {"A", "D"}
+
+
+def _w(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(rows), path)

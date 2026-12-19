@@ -189,7 +189,8 @@ def test_brief_end_to_end(tmp_path):
 
 def test_brief_without_any_tables_still_renders(tmp_path):
     gold_root(tmp_path).mkdir(parents=True)
-    text, inp = b.run(tmp_path, today=TODAY)
+    # no rules folder either, so there is no period to name
+    text, inp = b.run(tmp_path, today=TODAY, config_dir=tmp_path / "no-rules")
     assert "No forecast has been built yet" in text
     assert "No matchup matrix available" in text
     assert "_Rules period: none yet" in text and inp.period is None
@@ -199,9 +200,26 @@ def test_brief_without_any_tables_still_renders(tmp_path):
 def test_rules_period_comes_from_classified_lists_when_the_matrix_cannot_build(tmp_path):
     _synthetic(tmp_path, TODAY, a_share=0.6)
     (melee_root(tmp_path) / "matches.parquet").unlink()      # no matrix, but lists classified
-    text, inp = b.run(tmp_path, today=TODAY)
+    text, inp = b.run(tmp_path, today=TODAY, config_dir=tmp_path / "no-rules")
     assert inp.period == "2026-05-18" and inp.matchups_now == []
     assert "_Rules period: **2026-05-18**" in text
+
+
+def test_rules_period_comes_from_the_rules_folder_first(tmp_path):
+    """#53: the header names the period in force today by the rules folder (as the
+    forecast's positioning does), not the newest period paper lists were classified
+    under; a file dated in the future is not the current period. The matrix section
+    is then on that period, which may be empty."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    for start in ("2026-05-18", "2026-11-02", "2027-01-05"):
+        (rules / f"modern-{start}.yml").write_text("format: Modern\nrules: []\n")
+    text, inp = b.run(tmp_path, today=TODAY, config_dir=rules)
+    assert inp.period == "2026-11-02" and inp.matchups_now == []
+    assert "_Rules period: **2026-11-02**" in text
+    assert b.latest_rules_period(tmp_path, TODAY, rules) == "2026-11-02"
+    assert b.latest_rules_period(tmp_path, TODAY, tmp_path / "no-rules") == "2026-05-18"
 
 
 def test_saturation_share_in_the_brief_and_the_tools(tmp_path):

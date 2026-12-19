@@ -35,7 +35,9 @@ import duckdb
 
 from mtgmeta.gold import matrix
 from mtgmeta.gold.forecast import (
+    RULES_DIR,
     SATURATION_NOTE,
+    current_period,
     forecast_root,
     format_saturation,
     next_target_week,
@@ -122,8 +124,10 @@ def load_forecast(data_root: Path, inputs: BriefInputs) -> None:
     con.close()
 
 
-def load_matrix_change(data_root: Path, inputs: BriefInputs) -> None:
-    """Matchups of the latest period now, and as they were without this week's matches."""
+def load_matrix_change(data_root: Path, inputs: BriefInputs,
+                       period: str | None = None) -> None:
+    """Matchups of the current rules ``period`` (default: the newest one in the
+    matrix) now, and as they were without this week's matches."""
     mroot, oroot = melee_root(data_root), mtgo_root(data_root)
     if not _exists(mroot / "matches.parquet", mroot / "decklists.parquet",
                    mroot / "decklist_archetypes.parquet", mroot / "events.parquet"):
@@ -144,7 +148,7 @@ def load_matrix_change(data_root: Path, inputs: BriefInputs) -> None:
     before = [m for m in rows if (day.get(m["tournament_id"]) or "") < since]
     now_rows, _ = matrix.build(rows, archetypes)
     before_rows, _ = matrix.build(before, archetypes)
-    period = max((r["period"] for r in now_rows), default=None)
+    period = period or max((r["period"] for r in now_rows), default=None)
     inputs.period = period
     inputs.matchups_now = [r for r in now_rows if r["period"] == period]
     inputs.matchups_before = [r for r in before_rows if r["period"] == period]
@@ -153,15 +157,20 @@ def load_matrix_change(data_root: Path, inputs: BriefInputs) -> None:
         and all(archetypes.get(m[k]) for k in ("decklist_a", "decklist_b")))
 
 
-def latest_rules_period(data_root: Path) -> str | None:
-    """Newest rules period any usable paper list was classified under (``"2026-05-18"``)."""
+def latest_rules_period(data_root: Path, today: date | None = None,
+                        config_dir: Path | None = RULES_DIR) -> str | None:
+    """The rules period the brief is on (``"2026-05-18"``): the one in force today by
+    the rules folder (``forecast.current_period``, the same helper the forecast's
+    positioning uses, so the header and the positioning agree); without a rules
+    folder, the newest period any usable paper list was classified under."""
     path = melee_root(data_root) / "decklist_archetypes.parquet"
-    if not path.exists():
-        return None
-    con = duckdb.connect()
-    (newest,) = con.execute(f"select max(rules_file) from '{path.as_posix()}'").fetchone()
-    con.close()
-    return matrix._period(newest) if newest else None
+    newest = None
+    if path.exists():
+        con = duckdb.connect()
+        (newest,) = con.execute(f"select max(rules_file) from '{path.as_posix()}'").fetchone()
+        con.close()
+    return current_period(config_dir, today or date.today(),
+                          fallback=matrix._period(newest) if newest else None)
 
 
 def load_data_notes(data_root: Path, inputs: BriefInputs) -> None:
@@ -219,7 +228,8 @@ def read_marker(text: str) -> dict:
     return json.loads(m.group(1)) if m else {}
 
 
-def load_inputs(data_root: Path, today: date | None = None) -> BriefInputs:
+def load_inputs(data_root: Path, today: date | None = None,
+                config_dir: Path | None = RULES_DIR) -> BriefInputs:
     today = today or date.today()
     inputs = BriefInputs(today=today, target_week=next_target_week(today),
                          since=today - timedelta(days=WEEK_DAYS))
@@ -229,9 +239,13 @@ def load_inputs(data_root: Path, today: date | None = None) -> BriefInputs:
     prev = previous_brief(brief_root(data_root), inputs.target_week)
     if prev:
         inputs.previous_date, inputs.previous_field = prev
-    load_matrix_change(data_root, inputs)
+    # the period comes from the rules folder (issue #53), as in forecast.run, so the
+    # header, the matrix section and the positioning are all on the same one; the
+    # matrix's newest period, then the paper lists' newest, are the fallbacks
+    period = current_period(config_dir, today)
+    load_matrix_change(data_root, inputs, period)
     if inputs.period is None:
-        inputs.period = latest_rules_period(data_root)   # classified lists but no matrix yet
+        inputs.period = period or latest_rules_period(data_root, today, config_dir)
     load_data_notes(data_root, inputs)
     return inputs
 
@@ -587,6 +601,7 @@ def latest_report_path(data_root: Path) -> Path | None:
     return p if p.exists() else None
 
 
-def run(data_root: Path, today: date | None = None) -> tuple[str, BriefInputs]:
-    inp = load_inputs(data_root, today)
+def run(data_root: Path, today: date | None = None,
+        config_dir: Path | None = RULES_DIR) -> tuple[str, BriefInputs]:
+    inp = load_inputs(data_root, today, config_dir)
     return render(inp), inp

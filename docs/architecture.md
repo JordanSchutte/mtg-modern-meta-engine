@@ -71,7 +71,7 @@ Win rates are shrunk toward 50% by 10 pseudo-matches (`prior_n`; 3–1 reads as 
 
 Rules live in `config/archetypes/<format>-<period-start>.yml` and name only a deck's **signature** cards — the engine, not the list — so flex slots can change with the meta without changing the classification. A list is scored by how many signature cards it holds; the rule with the most hits wins. `archetype` is the level the matrix uses; `variant` is the color/build label underneath (Esper vs Jeskai Blink). Unknown shells stay in one archetype row on purpose: an unsolved deck (Darklight Phoenix) gets a signature of its invariant cards and its sub-packages are *measured* inside the archetype, not written into rules, until a package stabilises and earns a variant.
 
-**Periods.** Each rules file governs events from its date until the next file's date. A B&R announcement is `scripts/new_period.py --start <date> --ban ...` (logic in `archetypes/period.py`, tested on a fixture and on the live file): the newest file is copied, banned cards leave every signature, `min_signature` is lowered where a signature shrank below it, a rule left with less than half its signature is kept with a `REVIEW` note, a rule left with none is dropped and named in the header, and the old file keeps classifying old events. The classifier picks the file per event date, so history never silently reclassifies. The matrix and `archetype_summary` carry a `period` column and never pool across it; the forecast's positioning reads the newest period only, while the field forecast is week-based and not period-aware (a dead deck's paper memory fades over the EWMA half-life). The weekly brief's header names the rules period it is on. The day-of step list is [runbook-new-period.md](runbook-new-period.md). Two periods exist: `modern-2026-05-18.yml` and `modern-2026-11-30.yml` (the Nov 30 2026 B&R banned Basking Broodscale and Malevolent Rumble; the Broodscale Combo rule was dropped from the new file by hand rather than left to match a successor shell under the old name).
+**Periods.** Each rules file governs events from its date until the next file's date. A B&R announcement is `scripts/new_period.py --start <date> --ban ...` (logic in `archetypes/period.py`, tested on a fixture and on the live file): the newest file is copied, banned cards leave every signature, `min_signature` is lowered where a signature shrank below it, a rule left with less than half its signature is kept with a `REVIEW` note, a rule left with none is dropped and named in the header, and the old file keeps classifying old events. The classifier picks the file per event date, so history never silently reclassifies. The matrix and `archetype_summary` carry a `period` column and never pool across it; the forecast's positioning reads the current period only, and the field forecast is **period-aware** ([#53](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/53)): only weeks whose Monday is on or after the current period's start feed it, so a banned deck drops to its post-ban MTGO share on the first run rather than lingering in paper memory. (This reverses the earlier design — "week-based, not period-aware; a dead deck's paper memory fades over the EWMA half-life" — which held only while paper kept publishing; with paper dark for weeks after the Nov 30 2026 B&R the half-life never ran and the banned deck kept 8% of the forecast.) The *current period* is the newest rules file dated on or before today (`forecast.current_period`, the classifier's own `rules_for_date`), not the newest file any paper list was classified under, which lags by however long paper is dark; the paper-derived value is the fallback when no rules folder exists. The weekly brief's header names that same period and its matrix section is pooled under it. The day-of step list is [runbook-new-period.md](runbook-new-period.md). Two periods exist: `modern-2026-05-18.yml` and `modern-2026-11-30.yml` (the Nov 30 2026 B&R banned Basking Broodscale and Malevolent Rumble; the Broodscale Combo rule was dropped from the new file by hand rather than left to match a successor shell under the old name).
 
 **Bootstrapping and drift.** The first file was mined (`scripts/mine_archetypes.py`): IDF-weighted clustering of the period's lists, each cluster's high-presence/high-lift cards as a draft signature, then named by hand. Every Wednesday `propose-rules.yml` re-mines the last 30 days and opens one pull request with mechanical proposals only — `NEW:` rules for unclassified clusters, trims of signature cards that fell out of their own deck, additions of cards that became ubiquitous in it — plus variant candidates in the PR text. It never renames, merges or deletes. A person names and merges; nothing changes until then. The job replaces only its own commits (a branch with a human commit is left alone), closes its PR when a later week finds nothing, and the twice-daily report names any proposal PR still open.
 
@@ -142,6 +142,33 @@ than assumed, so the backtest can confirm or reject them:
   in a fortnight is what people copy: the `results` series counts a challenge
   top 8 as 3, 9–16 as 2, other challenge lists 1, a league 5-0 as 0.5
   (`RESULT_WEIGHTS`), and `blend_r` models blend paper with it.
+
+**Period-aware field, full-history backtest**
+([#53](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/53)). A
+B&R is a clean slate for the field: `run()` finds the current rules period from
+the rules folder (`current_period`: newest `config/archetypes/modern-<date>.yml`
+dated on or before today — a future-dated file is never current; the newest
+period paper lists were classified under is only the fallback when no folder
+exists) and drops every paper and MTGO week whose Monday is before that date
+before the chosen model sees them (`period_series`). A week straddling the
+start counts as new-period if its Monday is on or after the start. So until
+paper events of the new period publish, the field is the MTGO field, and as
+paper returns it blends back in under whatever model the backtest picked; the
+`paper_recent`/`mtgo_recent` columns are computed over the same filtered weeks,
+so the brief's "Paper, last 2 wks" means the new period. The **backtest keeps
+all history**: it chooses *how* to blend (how much paper memory, how fresh the
+MTGO signal), which is a property of player behaviour rather than of which
+decks exist, scored weeks are scarce, and a new period has none. A field is
+produced whenever paper *or* MTGO has lists in the period: `_blend` already
+returns the MTGO field when the paper half is empty; with no backtest winner
+the default `paper_ewma(2)` is replaced by `mtgo_recent(2)` when the period's
+paper is empty; and if the winner is a paper-only model (`paper_last`,
+`paper_ewma`, `momentum`) and yields nothing, `mtgo_recent(2)` stands in — the
+rows' `model` column and the run summary say so. The earlier design ("the
+field forecast is week-based and not period-aware; a dead deck's paper memory
+fades over the EWMA half-life") assumed paper keeps publishing; while paper
+is dark the half-life never runs, which is why the first post-ban briefs
+forecast a banned deck at 8%.
 
 `position_forecast` weights the current period's shrunk matchup matrix by the
 forecast field: each archetype's expected match win rate against the field it

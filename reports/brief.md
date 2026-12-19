@@ -2,7 +2,7 @@
 
 _Generated 2026-12-19 from the gold tables. "This week" below is 2026-12-12 to 2026-12-19._
 
-_Rules period: **2026-05-18** (`config/archetypes/modern-2026-05-18.yml`) — the matchups and positioning below count only matches from this period._
+_Rules period: **2026-11-30** (`config/archetypes/modern-2026-11-30.yml`) — the matchups and positioning below count only matches from this period._
 
 ## 1. Forecast field for the weekend of 2026-12-19
 
@@ -11,10 +11,10 @@ Model: `blend(0.5,1,1)` — 50% paper (recent weeks weighted more, half-life 1 w
 | Archetype | Forecast share | Paper, last 2 wks | MTGO, last 2 wks |
 | --- | ---: | ---: | ---: |
 | Energy | 11.5% | 0.0% | 14.8% |
-| Broodscale Combo | 8.3% | 0.0% | 1.0% |
+| Broodscale Combo | 8.0% | 0.0% | 0.0% |
 | Izzet Prowess | 7.7% | 0.0% | 5.5% |
+| Eldrazi Tron | 6.8% | 0.0% | 9.0% |
 | Azorius Control | 6.6% | 0.0% | 6.0% |
-| Eldrazi Tron | 6.5% | 0.0% | 8.0% |
 | Affinity | 6.2% | 0.0% | 7.4% |
 | Blink | 5.6% | 0.0% | 4.4% |
 | Reanimator | 5.1% | 0.0% | 6.1% |
@@ -37,13 +37,13 @@ Expected win rate = the deck's matchup win rates weighted by the forecast field 
 
 | Archetype | Expected WR | Forecast share | Coverage | Matches |
 | --- | ---: | ---: | ---: | ---: |
-| Broodscale Combo | 53.6% | 8.3% | 100% | 9677 |
-| Tameshi Belcher | 52.7% | 1.0% | 99% | 816 |
-| Phoenix | 52.5% | 4.8% | 100% | 965 |
-| Creativity | 52.4% | 0.4% | 94% | 162 |
-| Affinity | 52.2% | 6.2% | 100% | 4437 |
+| Broodscale Combo | 53.7% | 8.0% | 100% | 9673 |
+| Tameshi Belcher | 52.8% | 1.0% | 99% | 812 |
+| Phoenix | 52.6% | 4.8% | 100% | 941 |
+| Creativity | 52.6% | 0.4% | 94% | 161 |
+| Affinity | 52.0% | 6.2% | 100% | 4397 |
 
-Underplayed (forecast share under 3% but expected win rate over 52%): **Tameshi Belcher** (52.7% on 1.0% of the field, 816 matches); **Creativity** (52.4% on 0.4% of the field, 162 matches).
+Underplayed (forecast share under 3% but expected win rate over 52%): **Tameshi Belcher** (52.8% on 1.0% of the field, 812 matches); **Creativity** (52.6% on 0.4% of the field, 161 matches).
 
 ## 5. Matrix changes
 
@@ -55,4 +55,4 @@ Matchups with at least 30 matches whose shrunk win rate moved 3 points or more o
 
 Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 18 event(s) fetched with 525 lists.
 
-<!-- mtgmeta-brief {"field": {"Affinity": 0.062331, "Amulet Titan": 0.039072, "Azorius Control": 0.065904, "Blink": 0.056414, "Broodscale Combo": 0.082571, "Burn": 0.001934, "Creativity": 0.004163, "Death's Shadow": 0.003018, "Devoted Druid": 0.019349, "Dimir Midrange": 0.043111, "Domain Zoo": 0.033765, "Dredge": 0.000978, "Eldrazi Aggro": 0.007124, "Eldrazi Tron": 0.065299, "Energy": 0.115093, "Esper Midrange": 0.018479, "Fight Rigging": 0.007687, "Goyf Fling": 0.009572, "Green Tron": 0.00523, "Grinding Station": 0.009525, "Hammer": 0.001773, "Hollow One": 0.003195, "Infect": 0.000238, "Izzet Murktide": 0.003315, "Izzet Prowess": 0.077493, "Living End": 0.027489, "Merfolk": 0.003358, "Mill": 0.003088, "Mono-Red Belcher": 0.001328, "Nantuko Combo": 0.001966, "Necro": 0.013501, "Neobrand": 0.012932, "Phoenix": 0.04783, "Ponza": 0.016396, "Reanimator": 0.051045, "Rhinos": 0.001504, "Ritual Oculus": 0.004624, "Ritual Omnath": 0.0122, "Ruby Storm": 0.03769, "Samwise Combo": 0.006981, "Song of Creation": 0.000592, "Tameshi Belcher": 0.00955, "Wizards": 0.003947, "Yawgmoth": 0.007346}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-05-18", "target_week": "2026-12-14"} -->
+<!-- mtgmeta-brief {"field": {"Affinity": 0.062331, "Amulet Titan": 0.039072, "Azorius Control": 0.065904, "Blink": 0.056414, "Broodscale Combo": 0.079998, "Burn": 0.001934, "Creativity": 0.004163, "Death's Shadow": 0.003018, "Devoted Druid": 0.019349, "Dimir Midrange": 0.043111, "Domain Zoo": 0.033765, "Dredge": 0.000978, "Eldrazi Aggro": 0.007124, "Eldrazi Tron": 0.067872, "Energy": 0.115093, "Esper Midrange": 0.018479, "Fight Rigging": 0.007687, "Goyf Fling": 0.009572, "Green Tron": 0.00523, "Grinding Station": 0.009525, "Hammer": 0.001773, "Hollow One": 0.003195, "Infect": 0.000238, "Izzet Murktide": 0.003315, "Izzet Prowess": 0.077493, "Living End": 0.027489, "Merfolk": 0.003358, "Mill": 0.003088, "Mono-Red Belcher": 0.001328, "Nantuko Combo": 0.001966, "Necro": 0.013501, "Neobrand": 0.012932, "Phoenix": 0.04783, "Ponza": 0.016396, "Reanimator": 0.051045, "Rhinos": 0.001504, "Ritual Oculus": 0.004624, "Ritual Omnath": 0.0122, "Ruby Storm": 0.03769, "Samwise Combo": 0.006981, "Song of Creation": 0.000592, "Tameshi Belcher": 0.00955, "Wizards": 0.003947, "Yawgmoth": 0.007346}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-14"} -->

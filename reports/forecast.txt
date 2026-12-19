@@ -23,10 +23,10 @@ Field forecast
   forecast field for week of 2026-12-14 (blend(0.5,1,1)):
   archetype                 share  paper 2w  mtgo 2w  results 2w
   Energy                    11.5%      0.0%    14.8%       14.9%
-  Broodscale Combo           8.3%      0.0%     1.0%        1.0%
+  Broodscale Combo           8.0%      0.0%     0.0%        0.0%
   Izzet Prowess              7.7%      0.0%     5.5%        6.2%
+  Eldrazi Tron               6.8%      0.0%     9.0%        8.5%
   Azorius Control            6.6%      0.0%     6.0%        7.0%
-  Eldrazi Tron               6.5%      0.0%     8.0%        7.5%
   Affinity                   6.2%      0.0%     7.4%        7.9%
   Blink                      5.6%      0.0%     4.4%        4.4%
   Reanimator                 5.1%      0.0%     6.1%        5.3%
@@ -40,21 +40,21 @@ Field forecast
 
   position against that field (expected match win rate, shrunk matrix):
   archetype                exp WR  cover fcst sh matches
-  Broodscale Combo          53.6%   100%    8.3%    9677
-  Tameshi Belcher           52.7%    99%    1.0%     816
-  Phoenix                   52.5%   100%    4.8%     965
-  Creativity                52.4%    94%    0.4%     162
-  Affinity                  52.2%   100%    6.2%    4437
-  Azorius Control           51.9%   100%    6.6%    3867
-  Nantuko Combo             50.6%    91%    0.2%      92
-  Grinding Station          50.5%   100%    1.0%     923
+  Broodscale Combo          53.7%   100%    8.0%    9673
+  Tameshi Belcher           52.8%    99%    1.0%     812
+  Phoenix                   52.6%   100%    4.8%     941
+  Creativity                52.6%    94%    0.4%     161
+  Affinity                  52.0%   100%    6.2%    4397
+  Azorius Control           52.0%   100%    6.6%    3827
+  Nantuko Combo             50.7%    91%    0.2%      92
+  Grinding Station          50.6%   100%    1.0%     913
+  Ponza                     50.3%   100%    1.6%    1564
+  Energy                    50.2%   100%   11.5%    5071
   Fight Rigging             50.2%   100%    0.8%    1670
-  Ponza                     50.2%   100%    1.6%    1571
-  Energy                    50.2%   100%   11.5%    5131
-  Amulet Titan              50.1%   100%    3.9%    2254
-  Blink                     49.9%   100%    5.6%    4824
-  Devoted Druid             49.8%   100%    1.9%    2603
-  Domain Zoo                49.8%   100%    3.4%    2522
+  Blink                     49.9%   100%    5.6%    4802
+  Amulet Titan              49.9%   100%    3.9%    2218
+  Devoted Druid             49.8%   100%    1.9%    2600
+  Domain Zoo                49.8%   100%    3.4%    2519
 
 wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-14.parquet
 

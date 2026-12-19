@@ -1,6 +1,6 @@
 # Modern meta brief — week of 2026-12-14
 
-_Generated 2026-12-18 from the gold tables. "This week" below is 2026-12-11 to 2026-12-18._
+_Generated 2026-12-19 from the gold tables. "This week" below is 2026-12-12 to 2026-12-19._
 
 _Rules period: **2026-05-18** (`config/archetypes/modern-2026-05-18.yml`) — the matchups and positioning below count only matches from this period._
 
@@ -47,12 +47,12 @@ Underplayed (forecast share under 3% but expected win rate over 52%): **Tameshi 
 
 ## 5. Matrix changes
 
-84 new MTGO top-8 bracket matches this week (they count toward win rates, never toward meta share).
+77 new MTGO top-8 bracket matches this week (they count toward win rates, never toward meta share).
 
 Matchups with at least 30 matches whose shrunk win rate moved 3 points or more once this week's matches were added: none.
 
 ## 6. Data notes
 
-Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 17 event(s) fetched with 503 lists.
+Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 15 event(s) fetched with 445 lists.
 
-<!-- mtgmeta-brief {"field": {"Affinity": 0.062331, "Amulet Titan": 0.039072, "Azorius Control": 0.065904, "Blink": 0.056414, "Broodscale Combo": 0.082571, "Burn": 0.001934, "Creativity": 0.004163, "Death's Shadow": 0.003018, "Devoted Druid": 0.019349, "Dimir Midrange": 0.043111, "Domain Zoo": 0.033765, "Dredge": 0.000978, "Eldrazi Aggro": 0.007124, "Eldrazi Tron": 0.065299, "Energy": 0.115093, "Esper Midrange": 0.018479, "Fight Rigging": 0.007687, "Goyf Fling": 0.009572, "Green Tron": 0.00523, "Grinding Station": 0.009525, "Hammer": 0.001773, "Hollow One": 0.003195, "Infect": 0.000238, "Izzet Murktide": 0.003315, "Izzet Prowess": 0.077493, "Living End": 0.027489, "Merfolk": 0.003358, "Mill": 0.003088, "Mono-Red Belcher": 0.001328, "Nantuko Combo": 0.001966, "Necro": 0.013501, "Neobrand": 0.012932, "Phoenix": 0.04783, "Ponza": 0.016396, "Reanimator": 0.051045, "Rhinos": 0.001504, "Ritual Oculus": 0.004624, "Ritual Omnath": 0.0122, "Ruby Storm": 0.03769, "Samwise Combo": 0.006981, "Song of Creation": 0.000592, "Tameshi Belcher": 0.00955, "Wizards": 0.003947, "Yawgmoth": 0.007346}, "generated": "2026-12-18", "model": "blend(0.5,1,1)", "period": "2026-05-18", "target_week": "2026-12-14"} -->
+<!-- mtgmeta-brief {"field": {"Affinity": 0.062331, "Amulet Titan": 0.039072, "Azorius Control": 0.065904, "Blink": 0.056414, "Broodscale Combo": 0.082571, "Burn": 0.001934, "Creativity": 0.004163, "Death's Shadow": 0.003018, "Devoted Druid": 0.019349, "Dimir Midrange": 0.043111, "Domain Zoo": 0.033765, "Dredge": 0.000978, "Eldrazi Aggro": 0.007124, "Eldrazi Tron": 0.065299, "Energy": 0.115093, "Esper Midrange": 0.018479, "Fight Rigging": 0.007687, "Goyf Fling": 0.009572, "Green Tron": 0.00523, "Grinding Station": 0.009525, "Hammer": 0.001773, "Hollow One": 0.003195, "Infect": 0.000238, "Izzet Murktide": 0.003315, "Izzet Prowess": 0.077493, "Living End": 0.027489, "Merfolk": 0.003358, "Mill": 0.003088, "Mono-Red Belcher": 0.001328, "Nantuko Combo": 0.001966, "Necro": 0.013501, "Neobrand": 0.012932, "Phoenix": 0.04783, "Ponza": 0.016396, "Reanimator": 0.051045, "Rhinos": 0.001504, "Ritual Oculus": 0.004624, "Ritual Omnath": 0.0122, "Ruby Storm": 0.03769, "Samwise Combo": 0.006981, "Song of Creation": 0.000592, "Tameshi Belcher": 0.00955, "Wizards": 0.003947, "Yawgmoth": 0.007346}, "generated": "2026-12-19", "model": "blend(0.5,1,1)", "period": "2026-05-18", "target_week": "2026-12-14"} -->

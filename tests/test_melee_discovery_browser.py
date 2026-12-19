@@ -43,23 +43,40 @@ def _events_json() -> list[dict]:
 # ``__ROWS__`` is replaced with the events JSON.
 HUB_SCRIPT = """
 const ROWS = __ROWS__;
-const handlers = [];
 window.$ = function (sel) { return { val: () => 'tok' }; };
-$.signalR = { connectionState: { connected: 1, disconnected: 4 } };
-$.connection = {
-  hub: { state: 1, proxies: { searchhub: { on: (name, fn) => handlers.push(fn) } },
-         start: () => ({ done: f => { f(); return { fail: () => {} }; } }) },
-  searchHub: { server: { search: (token, id, ctx, page, game, q, loc, filters, tz, fol) => {
-    const send = (msg, data, type) => setTimeout(
-      () => handlers.forEach(h => h({ RequestId: String(id), Type: type, MessageType: msg,
-                                      Data: data })), 50);
-    send('searchStarted', {}, 0);
-    const rows = ROWS.slice((page - 1) * 8, page * 8);
-    if (rows.length) send('tournamentSearchResults', { Code: 200, Json: JSON.stringify(rows) }, 2);
-    else send('tournamentSearchResults', { Code: 404, Json: null }, 2);
-    send('searchCompleted', {}, 3);
-  } } },
-};"""
+// The ASP.NET Core SignalR client, as the page has loaded it since late 2026.
+window.signalR = {
+  HubConnectionState: { Connected: 'Connected', Disconnected: 'Disconnected' },
+  HubConnectionBuilder: class {
+    withUrl(u) { this.url = u; return this; }
+    withAutomaticReconnect() { return this; }
+    build() {
+      const handlers = {};
+      const conn = {
+        baseUrl: this.url, state: 'Disconnected',
+        on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+        async start() { this.state = 'Connected'; },
+        async invoke(method, token, id, ctx, page, game, q, loc, filters, tz, fol) {
+          if (method !== 'search' || this.baseUrl !== '/searchHub') throw new Error('bad call');
+          if (token !== 'tok') throw new Error('bad token');
+          const send = (msg, data, type) => setTimeout(() => (handlers.receiveResponse || [])
+            .forEach(h => h({ RequestId: String(id), Type: type, MessageType: msg,
+                              Data: data })), 50);
+          send('searchStarted', {}, 0);
+          const rows = ROWS.slice((page - 1) * 8, page * 8);
+          if (rows.length) send('tournamentSearchResults',
+                                { Code: 200, Json: JSON.stringify(rows) }, 2);
+          else send('tournamentSearchResults', { Code: 404, Json: null }, 2);
+          send('searchCompleted', {}, 3);
+        },
+      };
+      return conn;
+    }
+  },
+};
+// the page's own start-up search, as the real page does it
+(new signalR.HubConnectionBuilder).withUrl('/searchHub').withAutomaticReconnect().build()
+  .start().then(() => {});"""
 
 FAKE_PAGE = """<!doctype html><html><body>
 <input name="__RequestVerificationToken" value="tok">

@@ -8,9 +8,11 @@ of [architecture.md](architecture.md).
 What a period means in this engine, in one breath: the classifier picks the
 rules file by **event date** (`rules_for_date`: the newest file whose date is
 on or before the event), the matchup matrix and `archetype_summary` have a
-`period` column and never pool across it, and the forecast's positioning
-reads the newest period's matrix only. So the old file keeps classifying old
-events forever, and the new period starts from an empty matrix.
+`period` column and never pool across it, and the forecast — field and
+positioning — reads the current period only (the newest file dated on or
+before today, by the same rule). So the old file keeps classifying old events
+forever, and the new period starts from an empty matrix and an MTGO-only
+field.
 
 ## Before the announcement
 
@@ -78,12 +80,16 @@ sees an event on or after that date.
 * `build_gold.py` writes matchup and summary rows per `period`. The new period
   begins with the few matches of its first events, so its shrunk win rates
   sit near 50% until it has volume. The old period's rows stay in the table.
-* `build_forecast.py`: the **field** forecast is week-based and not
-  period-aware. `paper_ewma` remembers the old period's lists, so a dead
-  deck's share fades over its half-life rather than dropping to zero on day
-  one, and the MTGO blend component (daily, so it reacts first) pulls the
-  field toward what is actually being played. **Positioning** reads the new
-  period's matrix only, so it is thin or empty until paper events happen.
+* `build_forecast.py`: the **field** forecast is period-aware (#53). The
+  current period is the new file as soon as its date has passed, and only
+  weeks whose Monday is on or after `<start>` feed the field, so the banned
+  deck's share drops to its post-ban MTGO share (or vanishes) on the first
+  run — it does not fade. Until the new period's paper events publish, the
+  field is the MTGO field (`mtgo_recent(2)` when the backtest's pick needs
+  paper); as paper returns it blends back in under the backtested model. The
+  backtest itself still scores every past paper week, old period included.
+  **Positioning** reads the new period's matrix only, so it is thin or empty
+  until paper events happen.
 * `propose_rules.py` (Wednesdays) clamps its window to the newest file's
   `period_start`, so it mines only new-period lists and proposes against the
   new file. Expect its first PR or two after a ban to be the useful ones:
@@ -92,16 +98,20 @@ sees an event on or after that date.
 
 ## What to look for in the first brief after the change
 
-* The header line now reads `Rules period: **<new date>**`. If it still shows
-  the old date, no paper list of the new period has been classified yet
-  (check the `reports` branch's `archetypes.txt` for `rules: ... modern-<date>.yml`).
+* The header line reads `Rules period: **<new date>**` from the first run
+  after the file's date, whether or not any list of the new period exists
+  yet (the period comes from the rules folder, not from paper). If it still
+  shows the old date, the new file is not on `main` or is dated in the future.
 * Section 4 (matrix changes) will be short and section 3 (best-positioned)
   may say that no deck reaches the coverage threshold: expected for a week
   or two.
-* The banned deck may still hold a forecast share in section 1 while its
-  paper memory decays (see above); its `MTGO, last 2 wks` column should be
-  at or near zero. If it is not, the MTGO classifier is matching the deck's
-  successor under the old name — read the `REVIEW` rules again.
+* Section 1 is the MTGO field until paper returns: the `Paper, last 2 wks`
+  column is 0% for every deck and the model is either `mtgo_recent(2)` or a
+  blend whose paper half is empty (the field is then the MTGO half alone).
+  The banned deck should be absent or at its post-ban MTGO share
+  (a point or less). If it still holds a real share, the MTGO classifier is
+  matching the deck's successor under the old name — read the `REVIEW`
+  rules again.
 * Unclassified share (the `archetypes.txt` report) will rise. That is the
   to-do list for the next proposal PR, not a bug.
 

@@ -32,6 +32,19 @@ expected match win rate against the field it will actually meet, and
 every extra player on the deck were matched by one switching to a deck that
 beats it (``saturation_share``; None = still favored at every share).
 
+**Period-aware** (issue #53): a B&R announcement starts a new rules period
+(``config/archetypes/modern-<start>.yml``) and is a clean slate for the field
+— a banned deck's paper lists must not keep forecasting it. So the *field
+forecast* sees only the weeks whose Monday is on or after the current
+period's start (``current_period``: the newest rules file dated on or before
+today, the classifier's own rule; the paper-derived period is a fallback for
+when no rules folder exists). Until paper events of the new period publish,
+that is the MTGO field; as paper returns it blends back in under whatever
+model the backtest picked. The *backtest* keeps all history: it chooses how to
+blend (how much paper memory, how fresh the MTGO signal), a property of player
+behaviour rather than of which decks exist, and it has few scored weeks as it
+is.
+
 Tables (``gold/melee/forecast/``)
 --------------------------
 backtest           one row per (model, week): lists, log_loss, tvd
@@ -55,7 +68,8 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from mtgmeta.archetypes.rules import UNCLASSIFIED
+from mtgmeta.archetypes.rules import UNCLASSIFIED, rules_for_date
+from mtgmeta.gold.matrix import _period as period_of_rules_file
 from mtgmeta.gold.matrix import gold_root
 from mtgmeta.silver.melee import silver_root as melee_root
 from mtgmeta.silver.mtgo import silver_root as mtgo_root
@@ -65,6 +79,7 @@ MIN_HISTORY_WEEKS = 3
 EPS = 0.002             # smoothing so an unseen archetype is not an infinite loss
 HISTORY_DIR = "field_forecast"   # gold/melee/forecast/field_forecast/<target_week>.parquet
 SCORES_FILE = "forecast_scores.parquet"   # each recorded forecast scored against its paper week
+RULES_DIR = Path("config/archetypes")     # the rules folder, as the classifier finds it
 
 Series = dict[date, Counter]   # week Monday -> archetype -> lists (or weight)
 RESULT_WEIGHTS = {"top8": 3.0, "top16": 2.0, "tournament": 1.0, "league": 0.5}
@@ -105,7 +120,12 @@ def forecast_root(data_root: Path) -> Path:
 # -- inputs ------------------------------------------------------------------
 
 def load_series(data_root: Path) -> tuple[Series, MtgoSeries, str | None]:
-    """(paper, mtgo, latest rules period). Unclassified lists are dropped."""
+    """(paper, mtgo, newest rules period any paper list was classified under).
+
+    Unclassified lists are dropped. The period here is the *paper-derived* one;
+    ``run`` prefers ``current_period`` (the rules folder) and uses this only as
+    its fallback, because paper can be months behind a B&R.
+    """
     con = duckdb.connect()
     paper: Series = defaultdict(Counter)
     mroot = melee_root(data_root)
@@ -141,10 +161,54 @@ def load_series(data_root: Path) -> tuple[Series, MtgoSeries, str | None]:
                 lists[wk][arch] += 1
                 results[wk][arch] += result_weight(etype, rank)
     con.close()
-    if period:
-        stem = period.rsplit(".", 1)[0]
-        period = stem.split("-", 1)[1] if "-" in stem else stem
-    return dict(paper), MtgoSeries(dict(lists), dict(results)), period
+    return dict(paper), MtgoSeries(dict(lists), dict(results)), \
+        period_of_rules_file(period) if period else None
+
+
+# -- the current rules period ------------------------------------------------
+
+def current_period(config_dir: Path | None, today: date,
+                   fallback: str | None = None) -> str | None:
+    """The rules period in force on ``today`` (``"2026-11-30"``): the newest rules
+    file in ``config_dir`` dated on or before today, which is exactly how the
+    classifier picks a file for an event (``rules_for_date``). A file dated in the
+    future is not the current period. ``fallback`` (the paper-derived period from
+    ``load_series``) is returned only when there is no rules folder to read, or no
+    file in it is dated on or before today.
+    """
+    if config_dir is not None and config_dir.is_dir():
+        path = rules_for_date(config_dir, today.isoformat())
+        if path is not None:
+            return period_of_rules_file(path.name)
+    return fallback
+
+
+def period_start(period: str | None) -> date | None:
+    """``"2026-11-30"`` -> that date; None for no period or a name that is not a date."""
+    if not period:
+        return None
+    try:
+        return date.fromisoformat(period)
+    except ValueError:
+        return None
+
+
+def _since(series: Series, start: date) -> Series:
+    return {wk: c for wk, c in series.items() if wk >= start}
+
+
+def period_series(paper: Series, mtgo, start: date | None) -> tuple[Series, MtgoSeries | Series]:
+    """The forecast's inputs: only weeks whose Monday is on or after ``start``.
+
+    Week granularity — a week that straddles the start counts as new-period if its
+    Monday is on or after the start date. ``start`` None means no filter.
+    """
+    if start is None:
+        return paper, mtgo
+    if isinstance(mtgo, MtgoSeries):
+        return _since(paper, start), MtgoSeries(_since(mtgo.lists, start),
+                                                 _since(mtgo.results, start))
+    return _since(paper, start), _since(mtgo, start)
 
 
 # -- models ------------------------------------------------------------------
@@ -270,6 +334,13 @@ class Backtest:
 
 def backtest(paper: Series, mtgo, models=None,
              min_lists: int = MIN_PAPER_LISTS) -> Backtest:
+    """Score every candidate on every past paper week with at least ``min_lists``.
+
+    Runs on the *full* history, across rules periods: the backtest chooses how to
+    blend (paper half-life, MTGO window), which is about how players behave, not
+    about which decks exist, and scored weeks are scarce. Only the forecast's
+    inputs are restricted to the current period (``period_series``).
+    """
     models = models or candidates()
     weeks = sorted(paper)
     rows = []
@@ -301,6 +372,43 @@ def next_target_week(today: date) -> date:
     """Monday of the week holding the next Saturday (this week's if it is still ahead)."""
     sat = today + timedelta(days=(5 - today.weekday()) % 7)
     return week_of(sat)
+
+
+DEFAULT_MODEL = "paper_ewma(2)"     # no backtest winner yet
+FALLBACK_MODEL = "mtgo_recent(2)"   # ... and no paper lists in the period either
+
+
+def _model(name: str):
+    return next(m for m in candidates() if m.__name__ == name)
+
+
+def choose_model(bt: Backtest, paper: Series):
+    """The backtest's winner; without one, ``paper_ewma(2)``, or ``mtgo_recent(2)`` when
+    the period has no paper lists (``paper_ewma`` of nothing is an empty field)."""
+    if bt.best:
+        return _model(bt.best)
+    return _model(DEFAULT_MODEL if paper else FALLBACK_MODEL)
+
+
+def forecast_field(paper: Series, mtgo, bt: Backtest, t: date,
+                   start: date | None = None) -> list[dict]:
+    """The field for week ``t`` from the current period's lists only.
+
+    ``paper``/``mtgo`` are the full series; weeks before ``start`` (the period's
+    first Monday) are dropped before the model sees them. A field is produced
+    whenever either source has lists in the period. A paper-only winner
+    (``paper_last``, ``paper_ewma``, ``momentum``) has nothing to say while the
+    period's paper is empty, so if the chosen model yields no field while MTGO
+    has lists the MTGO field (``mtgo_recent(2)``) stands in; the rows' ``model``
+    column names what was used.
+    """
+    paper, mtgo = period_series(paper, mtgo, start)
+    if not paper and not _lists(mtgo):
+        return []
+    field = field_forecast(paper, mtgo, choose_model(bt, paper), t)
+    if not field and _lists(mtgo):
+        field = field_forecast(paper, mtgo, _model(FALLBACK_MODEL), t)
+    return field
 
 
 def field_forecast(paper: Series, mtgo, model, t: date) -> list[dict]:
@@ -489,7 +597,13 @@ def report(bt: Backtest, field: list[dict], pos: list[dict], top: int = 15) -> s
         for _, (m, v) in sorted(fams.items(), key=lambda kv: kv[1][1]["log_loss"]):
             lines.append(f"  {m:<22}{v['log_loss']:>10.4f}{v['tvd']:>8.3f}")
     else:
-        lines.append("  not enough history to backtest; using paper_ewma(2)")
+        used = field[0]["model"] if field else DEFAULT_MODEL
+        why = (" (no paper lists in this rules period yet, so the MTGO field)"
+               if used == FALLBACK_MODEL else "")
+        lines.append(f"  not enough history to backtest; using {used}{why}")
+    if bt.best and field and field[0]["model"] != bt.best:
+        lines.append(f"  {bt.best} has no paper lists in this rules period to work from; "
+                     f"using {field[0]['model']} until paper returns")
     if field:
         lines.append(f"\n  forecast field for week of {field[0]['target_week']} "
                      f"({field[0]['model']}):")
@@ -513,11 +627,14 @@ def report(bt: Backtest, field: list[dict], pos: list[dict], top: int = 15) -> s
 
 
 def run(data_root: Path, today: date | None = None, min_lists: int = MIN_PAPER_LISTS,
-        ) -> tuple[Backtest, list[dict], list[dict]]:
-    paper, mtgo, period = load_series(data_root)
+        config_dir: Path | None = RULES_DIR) -> tuple[Backtest, list[dict], list[dict]]:
+    """Backtest on all history, forecast from the current rules period, position
+    against that period's matrix. ``config_dir`` is the rules folder the period
+    comes from (``current_period``); the paper-derived period is the fallback."""
+    today = today or date.today()
+    paper, mtgo, paper_period = load_series(data_root)
+    period = current_period(config_dir, today, fallback=paper_period)
     bt = backtest(paper, mtgo, min_lists=min_lists)
-    model = next((m for m in candidates() if m.__name__ == bt.best), paper_ewma(2))
-    t = next_target_week(today or date.today())
-    field = field_forecast(paper, mtgo, model, t) if paper else []
+    field = forecast_field(paper, mtgo, bt, next_target_week(today), period_start(period))
     pos = position(data_root, field, period)
     return bt, field, pos

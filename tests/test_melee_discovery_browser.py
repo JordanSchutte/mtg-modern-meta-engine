@@ -216,7 +216,12 @@ def test_capture_hook_records_core_signalr_calls():
       c.send('Ping');
     </script></body></html>"""
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # no browser installed on this machine (CI)
+            if "Executable doesn't exist" in str(exc):
+                pytest.skip("Chromium not installed")
+            raise
         ctx = browser.new_context()
         ctx.add_init_script(discovery._CAPTURE_HUB_SCRIPT)
         page = ctx.new_page()

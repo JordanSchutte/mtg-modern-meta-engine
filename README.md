@@ -1,6 +1,6 @@
 # MTG Modern Meta Engine
 
-A small data platform that forecasts the Magic: The Gathering **Modern** metagame and says which deck is best positioned against it. Two polite scrapers feed an append-only bronze layer in Cloudflare R2; DuckDB builds silver Parquet tables; gold holds a matchup matrix, archetype shares and a backtested field forecast; an MCP server exposes all of it to Claude Desktop so a matchup or coverage question is a sentence. GitHub Actions on a cron schedule is the whole orchestrator.
+A small data platform that forecasts the Magic: The Gathering **Modern** metagame and says which deck is best positioned against it. Two polite scrapers feed an append-only bronze layer in Cloudflare R2; DuckDB builds silver Parquet tables; gold holds a matchup matrix, archetype shares and a backtested field forecast; an MCP server exposes all of it to Claude Desktop so a matchup or coverage question is a sentence, and the weekly brief is a public page at <https://jordanschutte.github.io/mtg-modern-meta-engine/>. GitHub Actions on a cron schedule is the whole orchestrator.
 
 > **Status:** running unattended. 32 large paper events (36k Swiss matches, 89% with both decks known) and 470 MTGO events (18k lists) since the May 2026 format period, refreshed twice a day; the forecast is published every run. See [docs/architecture.md](docs/architecture.md) for the design record.
 

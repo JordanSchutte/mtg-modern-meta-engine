@@ -11,10 +11,12 @@ changes and data notes are 6 and 7 here.
 
 Everything is inline — CSS in a ``<style>`` block, no scripts, no fonts, no
 images, no external reference of any kind — because the file is opened from
-disk (``file://``) after ``scripts/sync_local.py`` and will later be served
-from a bucket behind access control, where nothing else may load. Written next
-to the markdown as ``gold/melee/brief/report-<target_week>.html`` and
-``report.html`` (always the latest) by ``brief.write``.
+disk (``file://``) after ``scripts/sync_local.py`` and is served as-is by
+GitHub Pages from the ``reports`` branch (#66), where nothing else may load.
+The only links are the "Past weeks" list's sibling-relative ones
+(``report-<week>.html``). Written next to the markdown as
+``gold/melee/brief/report-<target_week>.html`` and ``report.html`` (always the
+latest) by ``brief.write``.
 
 Layout: single column that reads on a phone, tables scroll horizontally when
 they must, light and dark through ``prefers-color-scheme``. Share bars are
@@ -33,7 +35,7 @@ never looks like "even"; the diagonal (mirrors) is neutral. Each cell carries a
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from html import escape
 
 from mtgmeta.gold import brief as b
@@ -45,6 +47,7 @@ MATRIX_TOP = 12          # archetypes on each axis of the heatmap (the matrix() 
 MATRIX_MIN_MATCHES = 20  # under this a cell is "no data", hatched (the matrix() tool's floor)
 HEAT_BAND = 0.05         # width of one colour band; the neutral band is 50% ± half of it
 HEAT_STEPS = 4           # bands per side: 4 x 5 points, so >= 67.5% / <= 32.5% is the pole
+PAST_WEEKS = 8           # dated reports linked from the "Past weeks" list (#66)
 
 # One hue for every bar (the dataviz palette's sequential blue, stepped per mode).
 # Heatmap: diverging blue <-> grey <-> orange, four OKLab steps per arm from the
@@ -104,6 +107,7 @@ tr.low td.archetype { font-style: italic; }
 .bar .fill { height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
 tr.low .bar .fill { opacity: .45; }
 ul { padding-left: 1.2rem; }
+.past-weeks a { color: var(--bar); }
 footer { margin-top: 2.5rem; padding-top: .75rem; border-top: 1px solid var(--line);
          color: var(--muted); font-size: .875rem; }
 footer dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem;
@@ -503,6 +507,20 @@ def _data_notes(inp: BriefInputs) -> list[str]:
     return out
 
 
+def _past_weeks(inp: BriefInputs, weeks: list[date] | None) -> list[str]:
+    """The "Past weeks" list (#66): the newest ``PAST_WEEKS`` dated reports other than this
+    page's own week, as sibling-relative links (``report-<week>.html``). Relative because
+    the page lives in three places — the brief directory on disk, ``reports/`` on the
+    ``reports`` branch, and the branch root as ``index.html``, where the watcher rewrites
+    the prefix to ``reports/report-`` — and must never reference anything over the network."""
+    shown = [w for w in sorted(weeks or [], reverse=True) if w != inp.target_week][:PAST_WEEKS]
+    if not shown:
+        return []
+    items = "".join(f'<li><a href="report-{w.isoformat()}.html">Week of {w.isoformat()}</a></li>'
+                    for w in shown)
+    return ["<h2>Past weeks</h2>", f'<ul class="past-weeks">{items}</ul>']
+
+
 def _footer(inp: BriefInputs) -> str:
     return ("<footer><dl>"
             f"<dt>Generated</dt><dd>{inp.today.isoformat()}</dd>"
@@ -515,17 +533,21 @@ def _footer(inp: BriefInputs) -> str:
 
 # -- the page ----------------------------------------------------------------------
 
-def render(inputs: BriefInputs, position: list[dict], field: list[dict]) -> str:
+def render(inputs: BriefInputs, position: list[dict], field: list[dict], *,
+           past_weeks: list[date] | None = None) -> str:
     """One self-contained HTML document for ``inputs``.
 
     ``field`` and ``position`` are the forecast tables to show (normally
     ``inputs.field`` and ``inputs.position``); they are parameters so a caller
-    can hand in a cut of either without touching the inputs.
+    can hand in a cut of either without touching the inputs. ``past_weeks`` is
+    the target weeks of the dated reports already on disk (``brief.past_weeks``);
+    the newest ``PAST_WEEKS`` of them, minus this page's own week, become the
+    "Past weeks" list near the bottom. None or empty: no list.
     """
     body = (_header(inputs) + _forecast_field(inputs, field) + _track_record(inputs.scores)
             + _movers(inputs, field)
             + _position(position) + _matchups(inputs, field) + _matrix_changes(inputs)
-            + _data_notes(inputs))
+            + _data_notes(inputs) + _past_weeks(inputs, past_weeks))
     title = f"Modern meta brief — week of {inputs.target_week.isoformat()}"
     return ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"

@@ -200,23 +200,37 @@ jobs:
 
       - name: Publish reports to the reports branch
         # Coverage and archetype reports as plain files, readable without the
-        # Actions UI (git show origin/reports:reports/archetypes.txt).
+        # Actions UI (git show origin/reports:reports/archetypes.txt). The HTML
+        # report goes beside them, and a copy of the latest one is the branch
+        # root's index.html: GitHub Pages serves this branch's root (#66), so
+        # that copy is the public page. .nojekyll makes Pages serve the files
+        # as-is. The page's "Past weeks" links are sibling-relative
+        # (report-<week>.html); in the root copy they are rewritten to point
+        # into reports/, which is the only difference between the two files.
         if: always()
         run: |
-          mkdir -p /tmp/reports
+          mkdir -p /tmp/reports /tmp/pages
           cp silver-report.txt /tmp/reports/coverage.txt 2>/dev/null || true
           cp archetype-report.txt /tmp/reports/archetypes.txt 2>/dev/null || true
           cp gold-report.txt /tmp/reports/matchups.txt 2>/dev/null || true
           cp impute-report.txt /tmp/reports/imputation.txt 2>/dev/null || true
           cp forecast-report.txt /tmp/reports/forecast.txt 2>/dev/null || true
           cp data/gold/melee/brief/brief*.md /tmp/reports/ 2>/dev/null || true
+          cp data/gold/melee/brief/report*.html /tmp/reports/ 2>/dev/null || true
+          if [ -f data/gold/melee/brief/report.html ]; then
+            sed 's#href="report-#href="reports/report-#g' data/gold/melee/brief/report.html > /tmp/pages/index.html
+          fi
+          : > /tmp/pages/.nojekyll
           git config user.name "melee-watcher[bot]"
           git config user.email "noreply@github.com"
           git fetch -q origin reports || true
           git checkout -q -B reports origin/reports 2>/dev/null || git checkout -q --orphan reports
           git rm -rq --cached . 2>/dev/null || true
           mkdir -p reports && cp /tmp/reports/* reports/ 2>/dev/null || true
-          git add -f reports/
+          cp /tmp/pages/index.html . 2>/dev/null || true
+          cp /tmp/pages/.nojekyll .
+          git add -f reports/ .nojekyll
+          if [ -f index.html ]; then git add -f index.html; fi
           git commit -q -m "Reports from run ${{ github.run_number }} ($(date -u +%FT%TZ))" || echo "no report changes"
           git push -q origin reports
 

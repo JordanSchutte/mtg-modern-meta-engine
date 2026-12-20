@@ -199,6 +199,58 @@ def test_write_puts_the_html_beside_the_markdown_and_the_tools_find_it(tmp_path)
     assert "report:" not in ls.report({"gold": snap}, {"gold": snap}, "x", "x")  # as before
 
 
+# -- past weeks (#66) ---------------------------------------------------------------
+
+HREF = re.compile(r'<a href="([^"]*)">')
+
+
+def test_past_weeks_list_is_relative_only_newest_first_and_cut_to_eight():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    weeks = [date(2026, 11, 16) - timedelta(days=7 * i) for i in range(rh.PAST_WEEKS + 3)]
+    html = rh.render(inp, [], [], past_weeks=list(reversed(weeks)))   # oldest first on purpose
+    page = _parse(html)
+    hrefs = HREF.findall(html)
+    # the page's own week is not listed; the rest newest first, cut to PAST_WEEKS
+    assert len(hrefs) == rh.PAST_WEEKS == 8
+    assert hrefs == [f"report-{w.isoformat()}.html" for w in weeks[1:1 + rh.PAST_WEEKS]]
+    assert hrefs[0] == "report-2026-11-09.html" and "report-2026-11-16.html" not in hrefs
+    # relative only: no scheme, no leading slash, no directory (the watcher adds reports/
+    # for the root index.html); the parser sees the same hrefs and nothing else external
+    assert all(re.fullmatch(r"report-\d{4}-\d{2}-\d{2}\.html", h) for h in hrefs)
+    assert page.external == hrefs and page.scripts == 0
+    assert not re.search(r"https?://", html)
+    # placement: after the data notes, before the footer, as an unnumbered section
+    assert html.index("<h2>7. Data notes</h2>") < html.index("<h2>Past weeks</h2>") \
+        < html.index("<footer>")
+    assert "<h2>8." not in html
+    assert ">Week of 2026-11-09</a>" in html
+
+
+def test_past_weeks_list_is_absent_without_dated_reports():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    for weeks in (None, [], [date(2026, 11, 16)]):          # none, empty, only this page's week
+        html = rh.render(inp, [], [], past_weeks=weeks)
+        assert "Past weeks" not in html and "<a " not in html
+        assert _parse(html).external == []
+
+
+def test_past_weeks_reads_the_dated_reports_on_disk(tmp_path):
+    assert b.past_weeks(tmp_path) == []                       # no brief directory yet
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    b.write(text, inp.target_week, tmp_path, html=html)
+    root = b.brief_root(tmp_path)
+    (root / "report-2026-11-09.html").write_text("old", encoding="utf-8")
+    (root / "report-2026-11-02.html").write_text("older", encoding="utf-8")
+    (root / "report-draft.html").write_text("not a week", encoding="utf-8")   # ignored
+    assert b.past_weeks(tmp_path) == [date(2026, 11, 16), date(2026, 11, 9), date(2026, 11, 2)]
+    # what build_brief.py does: the list from disk into the page; this week's own entry drops
+    html = rh.render(inp, inp.position, inp.field, past_weeks=b.past_weeks(tmp_path))
+    assert HREF.findall(html) == ["report-2026-11-09.html", "report-2026-11-02.html"]
+    assert not re.search(r"https?://", html)
+
+
 # -- the track record ---------------------------------------------------------------
 
 def _section(html: str, n: int) -> str:

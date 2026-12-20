@@ -32,7 +32,8 @@ def main() -> int:
     text, inputs = brief.run(root, today=args.today)
     print(text)
     if not args.no_write:
-        html = report_html.render(inputs, inputs.position, inputs.field)
+        html = report_html.render(inputs, inputs.position, inputs.field,
+                                  past_weeks=brief.past_weeks(root))
         written = brief.write(text, inputs.target_week, root, html=html)
         print(f"wrote {', '.join(str(p) for p in written.values())}")
     return 0

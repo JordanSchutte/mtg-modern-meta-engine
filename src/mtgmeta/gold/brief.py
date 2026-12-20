@@ -949,6 +949,21 @@ def latest_report_path(data_root: Path) -> Path | None:
     return p if p.exists() else None
 
 
+def past_weeks(data_root: Path) -> list[date]:
+    """The target weeks of the dated HTML reports present in the brief directory
+    (``report-<week>.html``), newest first; the page's "Past weeks" list (#66)."""
+    out = brief_root(data_root)
+    if not out.is_dir():
+        return []
+    weeks = []
+    for p in out.glob("report-*.html"):
+        try:
+            weeks.append(date.fromisoformat(p.name[len("report-"):-len(".html")]))
+        except ValueError:
+            continue
+    return sorted(weeks, reverse=True)
+
+
 def run(data_root: Path, today: date | None = None,
         config_dir: Path | None = RULES_DIR, *,
         generated_at: datetime | None = None,

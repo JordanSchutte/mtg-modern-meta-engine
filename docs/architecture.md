@@ -17,7 +17,7 @@ Everything is scheduled GitHub Actions; there is no orchestrator, queue or serve
 - **`ci.yml`** — lint and the offline contract/unit tests on every push to `main` and every pull request. `main` is protected by it.
 - `melee-probe.yml`, `mtgo-probe.yml` and `mine-archetypes.yml` are manual (`workflow_dispatch`): the probes fetch one event or one month to prove a path before scheduling it, and the mining job writes a draft rules file to the `archetype-draft` branch for bootstrapping a new period.
 
-**Reports.** Each pipeline step prints a plain-text report (`tee`), which the Melee watcher appends to the Actions step summary and commits to the `reports` branch as `reports/{coverage,archetypes,matchups,imputation,forecast}.txt` plus the markdown briefs — readable with `git show origin/reports:reports/forecast.txt`, no Actions UI needed. A health-check session reads the same files.
+**Reports.** Each pipeline step prints a plain-text report (`tee`), which the Melee watcher appends to the Actions step summary and commits to the `reports` branch as `reports/{coverage,archetypes,matchups,imputation,forecast}.txt` plus the markdown briefs and the HTML reports (`reports/report-<week>.html`, `reports/report.html`) — readable with `git show origin/reports:reports/forecast.txt`, no Actions UI needed. A health-check session reads the same files. The same step writes the branch root's `index.html` (a copy of the latest report, with the "Past weeks" links rewritten from `report-<week>.html` to `reports/report-<week>.html`) and an empty `.nojekyll`; GitHub Pages serves the `reports` branch root as-is, so `index.html` is the public page at `https://jordanschutte.github.io/mtg-modern-meta-engine/` (#66). The step still commits nothing when no report changed.
 
 **Replay.** Because silver and gold are rebuilt from bronze every run, a changed archetype rule, imputation window or model candidate reclassifies and re-scores all of history on the next run; nothing has to be replayed or migrated.
 
@@ -417,16 +417,34 @@ track-record sentences, the paper-dark line), so the two outputs cannot drift
 apart. Everything is inline — one `<style>` block, no scripts (since #68, two
 inline ones: the deck view's data blob and its behaviour; still nothing
 fetched), fonts, images or links out — because the file is opened from disk after
-`sync_local.py` (which prints its path) and will later be served from a
-bucket behind access control; a test asserts there is no `http(s)://` in the
-rendered page. Layout is a single column with horizontally scrolling tables,
+`sync_local.py` (which prints its path) and is served as-is by GitHub Pages
+(#66, below); a test asserts the only `http(s)://` on the rendered page are the
+footer's repository links. Layout is a single column with horizontally scrolling tables,
 light and dark via `prefers-color-scheme`. Differences from the markdown by
 design: the position table lists every deck, with rows under 90% coverage
 greyed rather than dropped (★ marks the markdown's best-positioned set); the
 forecast-field table draws share bars as plain `<div>` widths on one hue and
 one scale across its three share columns, with the value printed beside each
 bar. The MCP `brief()` tool gained an additive `html_path` key (the local file,
-or `null`). A hosted page is after 1.0.
+or `null`).
+
+**The public page (#66).** Roadmap item 5: the play group reaches the platform
+through one URL, `https://jordanschutte.github.io/mtg-modern-meta-engine/`.
+Nothing new runs: the watcher's publish step (above, *Reports*) copies
+`report*.html` to the `reports` branch and writes the latest one as the branch
+root's `index.html`, and GitHub Pages serves that branch's root (Settings →
+Pages → branch `reports`, folder `/`), static files only. `index.html` is a
+full copy of the report rather than a redirect so the page works with no
+JavaScript. The page gained a "Past weeks" list near the bottom: the newest
+`PAST_WEEKS` (8) dated reports found in the brief directory at render time
+(`brief.past_weeks`, passed by `build_brief.py` into `render(past_weeks=…)`),
+minus the page's own week. Its hrefs are sibling-relative
+(`report-<week>.html`), which resolve correctly from the brief directory on
+disk and from `reports/` on the branch, where the dated pages themselves live;
+the root `index.html` is the one place a sibling href would miss, so the
+publish step rewrites `href="report-` to `href="reports/report-` in that copy
+alone (a `sed`, the only difference between `index.html` and
+`reports/report.html`). The inline rule stands: no `http(s)://` in the page.
 
 **The matchup heatmap (#30).** Section 5 of the page, "Matchups", is the
 current period's matrix as an inline `<svg>` (no chart library, nothing

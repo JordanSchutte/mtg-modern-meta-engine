@@ -1,11 +1,14 @@
 """The HTML report: rendered from the brief's own fixtures, self-contained, its tables
-(forecast field, track record, position, swings, data notes) and the matchup heatmap."""
+(forecast field, track record, position, swings, data notes), the matchup heatmap and
+the "Your deck" view (#68: the JSON blob, the pre-rendered default deck, the script)."""
 
+import json
 import re
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
 from test_brief import (
     DARK_TODAY,
     PAPER_DARK,
@@ -38,15 +41,18 @@ class _Tables(HTMLParser):
         self.tables: list[dict] = []
         self.unbalanced: list[tuple[str, str]] = []
         self.external: list[str] = []
-        self.scripts = 0
+        self.srcs: list[str] = []
+        self.scripts: list[dict] = []          # the attributes of every <script>
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         for k in ("src", "href"):
             if k in a:
                 self.external.append(a[k])
+        if "src" in a:
+            self.srcs.append(a["src"])
         if tag == "script":
-            self.scripts += 1
+            self.scripts.append(a)
         if tag in VOID:
             return
         self.stack.append(tag)
@@ -89,13 +95,16 @@ FOOTER_LINKS = [rh.FEEDBACK_URL, rh.REPO_URL, rh.DESIGN_RECORD_URL]
 
 
 def _inline_only(html: str, page: _Tables | None = None) -> None:
-    """The inline rule, as a test: nothing is fetched from anywhere, no script, and the
-    only URLs on the page are the footer's three links to the repository (#69) — every
-    `http(s)://` must start with the allowed prefix, and every src/href is one of them."""
+    """The inline rule, as a test: nothing is fetched from anywhere, and the only URLs on
+    the page are the footer's three links to the repository (#69) — every `http(s)://`
+    must start with the allowed prefix, and every src/href is one of them. Exactly two
+    inline script tags (#68): the JSON data blob and the one behaviour script, neither
+    with a `src`; no `src=` anywhere on the page."""
     assert all(u.startswith(ALLOWED) for u in URL.findall(html)), URL.findall(html)
-    assert "<script" not in html
+    assert html.count("<script") == 2
     page = page or _parse(html)
-    assert page.external == FOOTER_LINKS and page.scripts == 0
+    assert page.external == FOOTER_LINKS and page.srcs == []
+    assert page.scripts == [{"type": "application/json", "id": rh.DATA_ID}, {}]
 
 
 def test_report_renders_the_fixture_with_three_tables_and_only_the_repo_links(tmp_path):
@@ -112,7 +121,8 @@ def test_report_renders_the_fixture_with_three_tables_and_only_the_repo_links(tm
     _inline_only(html, page)
 
     tables = {t["name"]: t for t in page.tables}
-    assert set(tables) == {"Forecast field", "Position", "Matchup swings", "Paper events this week"}
+    assert set(tables) == {"Forecast field", "Position", rh.DECK_TABLE_LABEL, "Matchup swings",
+                           "Paper events this week"}
     assert tables["Forecast field"]["rows"] == 2                      # A and B
     assert tables["Forecast field"]["head"] == ["Archetype", "Forecast share",
                                                  "Paper, last 2 wks", "MTGO, last 2 wks"]
@@ -254,8 +264,8 @@ def test_trust_header_renders_the_fixture_counts_and_what_changed_leads(tmp_path
     assert "<li>1 new MTGO top-8 bracket match joined the matrix this week" in changed
     assert "<p>" not in changed.split("</section>")[0]
     # tables and sections after it are what they were
-    assert {t["name"] for t in page.tables} == {"Forecast field", "Position", "Matchup swings",
-                                                "Paper events this week"}
+    assert {t["name"] for t in page.tables} == {"Forecast field", "Position", rh.DECK_TABLE_LABEL,
+                                                "Matchup swings", "Paper events this week"}
     assert html.count('class="fill"') == 6
     assert "<dt>Rules period</dt><dd>2026-05-18</dd>" in html         # the footer still names it
 
@@ -465,7 +475,7 @@ def test_heatmap_from_the_fixture_has_two_by_two_cells_with_the_matrix_numbers(t
     assert "pulled toward 50% by ten imaginary even matches" in html
     assert "≤32.5%" in html and "47.5%–52.5%" in html and "≥67.5%" in html
     assert 'id="nodata-hatch"' in html and "no data (under 20 matches" in html
-    _inline_only(html)                                    # still nothing external, no script
+    _inline_only(html)                                    # still nothing external
 
 
 def _pair(a, o, n, wins, mtgo=0):
@@ -638,3 +648,298 @@ def test_feedback_issue_template_is_valid_yaml_with_the_three_fields():
         assert f["attributes"]["label"].endswith("?")
     # the page's feedback link opens this very template
     assert rh.FEEDBACK_URL.endswith("?template=" + path.name)
+
+
+# -- "Your deck" (#68) ---------------------------------------------------------------
+
+def _blob(html: str) -> dict:
+    raw = html.split(f'<script type="application/json" id="{rh.DATA_ID}">')[1].split("</script>")[0]
+    assert "</" not in raw and "<!--" not in raw
+    return json.loads(raw)
+
+
+def _deck_view(html: str) -> str:
+    return html.split('<div id="deck-view"')[1].split('<p class="muted small">Matchup win rates')[0]
+
+
+def _inner(view: str) -> str:
+    return view.split(">", 1)[1].rsplit("</div>", 1)[0]
+
+
+def _fixture_page(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    inp.position.append({"archetype": "C", "expected_wr": 0.58, "matchup_coverage": 0.4,
+                         "forecast_share": 0.0, "matches": 7})
+    return inp, rh.render(inp, inp.position, inp.field)
+
+
+def test_your_deck_blob_has_one_entry_per_positioned_archetype_and_the_matchup_rows(tmp_path):
+    inp, html = _fixture_page(tmp_path)
+    _inline_only(html)
+    data = _blob(html)
+    assert set(data) == {"decks", "field", "matchups", "rules"}
+    assert [d["archetype"] for d in data["decks"]] == [p["archetype"] for p in inp.position]
+    a, _b, c = data["decks"]
+    assert a == {"archetype": "A", "forecast_share": 0.6, "expected_wr": 0.54,
+                 "matchup_coverage": 1.0, "matches": 50, "saturation_share": None}
+    assert "saturation_share" not in c                       # C predates the column: no key
+    assert data["field"] == [{"archetype": "A", "share": 0.6}, {"archetype": "B", "share": 0.4}]
+    assert [set(m) for m in data["matchups"]] == [{"a", "b", "win_rate_shrunk", "matches",
+                                                   "imputed_matches", "mtgo_matches"}] * 2
+    assert data["matchups"][0] == {"a": "A", "b": "B", "win_rate_shrunk": 36 / 61, "matches": 51,
+                                   "imputed_matches": 0, "mtgo_matches": 1}
+    assert data["rules"] == {"min_matches": 10, "favorable": 0.55, "unfavorable": 0.45,
+                             "beats_top": 3, "min_coverage": 0.9}
+    # the same rows the heatmap drew, nothing else: mirrors are not shipped
+    assert all(m["a"] != m["b"] for m in data["matchups"])
+    # small: the fixture's blob is under 2 KB, and a 60-deck period with every pair met is
+    # well under the 1 MB the issue allows (it is served inline, from Pages or a local file)
+    assert len(rh.data_blob(data).encode()) < 2_000
+    names = [f"Some Long Archetype Name {i:02d}" for i in range(60)]
+    big_pos = [{"archetype": n, "expected_wr": 0.5, "matchup_coverage": 1.0,
+                "forecast_share": 1 / 60, "matches": 1000, "saturation_share": 0.2} for n in names]
+    big_field = [{"archetype": n, "share": 1 / 60} for n in names]
+    big_rows = [r for i, a in enumerate(names) for o in names[i + 1:] for r in _pair(a, o, 40, 21)]
+    big = rh.data_blob(rh.deck_data(big_pos, big_field, big_rows))
+    assert len(big_rows) == 60 * 59 and 100_000 < len(big.encode()) < 600_000
+
+
+def test_your_deck_blob_escapes_script_closers_and_comment_openers():
+    pos = [{"archetype": "</script><!--x", "expected_wr": 0.5, "matchup_coverage": 1.0,
+            "forecast_share": 1.0, "matches": 1, "saturation_share": None}]
+    data = rh.deck_data(pos, [{"archetype": "</script><!--x", "share": 1.0}], [])
+    blob = rh.data_blob(data)
+    assert "</" not in blob and "<!--" not in blob and "<\\/script>" in blob
+    assert json.loads(blob) == data
+    html = rh.render(b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16),
+                                   since=date(2026, 11, 9)), pos, data["field"])
+    page = _parse(html)                                      # the parser sees two scripts only
+    _inline_only(html, page)
+    assert '<option value="&lt;/script&gt;&lt;!--x" selected>' in html
+
+
+def test_default_deck_is_the_best_positioned_with_coverage_else_the_largest_share():
+    assert rh.default_deck([]) is None
+    pos = [{"archetype": "Thin", "expected_wr": 0.6, "matchup_coverage": 0.5, "forecast_share": .3},
+           {"archetype": "Solid", "expected_wr": 0.55, "matchup_coverage": 0.9,
+            "forecast_share": 0.1},
+           {"archetype": "Weak", "expected_wr": 0.45, "matchup_coverage": 1.0,
+            "forecast_share": 0.2}]
+    assert rh.default_deck(pos) == "Solid"                   # best WR among coverage >= 90%
+    assert rh.default_deck(pos[:1]) == "Thin"                # nobody covered: the top share
+    pos[1]["matchup_coverage"] = pos[2]["matchup_coverage"] = 0.8
+    assert rh.default_deck(pos) == "Thin"
+
+
+def test_verdicts_rows_and_what_beats_you_are_share_times_margin_over_ten_matches():
+    assert rh.verdict(0.55, 10) == "favorable" and rh.verdict(0.549, 10) == "even"
+    assert rh.verdict(0.45, 10) == "unfavorable" and rh.verdict(0.451, 10) == "even"
+    assert rh.verdict(0.9, 9) == "thin" and rh.verdict(None, 0) == "thin"
+    field = [{"archetype": n, "share": s} for n, s in
+             (("Me", 0.10), ("Big", 0.30), ("Mid", 0.20), ("Small", 0.05), ("Unmet", 0.08),
+              ("Tiny", 0.02))]
+    rows = (_pair("Me", "Big", 50, 20, mtgo=4)        # 25/60 = 41.7%: costs .30 x .083 = 2.5 pts
+            + _pair("Me", "Mid", 30, 11)              # 16/40 = 40%:   costs .20 x .10 = 2.0 pts
+            + _pair("Me", "Small", 20, 2)             # 7/30 = 23.3%:  costs .05 x .267 = 1.3 pts
+            + _pair("Me", "Tiny", 100, 10)            # 15/110 = 13.6%: costs .02 x .364 = 0.7 pts
+            + _pair("Me", "Fringe", 9, 0)             # 5/19 = 26%, 9 matches: thin, left out
+            + _pair("Me", "Prey", 40, 30)             # 35/50 = 70%: favorable, no cost
+            + _pair("Big", "Mid", 10, 5))             # not Me's row
+    for r in rows:
+        if r["archetype"] == "Me" and r["opponent"] == "Big":
+            r["imputed_matches"] = 3
+    pos = [{"archetype": a, "expected_wr": 0.5, "matchup_coverage": 0.92, "forecast_share": s,
+            "matches": 1, "saturation_share": 0.34} for a, s in (("Me", 0.1), ("Big", 0.3))]
+    data = rh.deck_data(pos, field, rows)
+    assert {(m["a"], m["b"]) for m in data["matchups"]} == {
+        ("Me", "Big"), ("Me", "Mid"), ("Me", "Small"), ("Me", "Tiny"), ("Me", "Fringe"),
+        ("Me", "Prey"), ("Big", "Me"), ("Big", "Mid")}           # rows of positioned decks only
+    me = rh.deck_rows("Me", data)
+    # by the opponent's forecast share, then matches, then name; an unmet field deck is a
+    # 0-match row, decks outside the field (share 0) come last
+    assert [r["opponent"] for r in me] == ["Big", "Mid", "Unmet", "Small", "Tiny", "Prey",
+                                           "Fringe"]
+    assert [r["verdict"] for r in me] == ["unfavorable", "unfavorable", "thin", "unfavorable",
+                                          "unfavorable", "favorable", "thin"]
+    assert me[0]["imputed"] == 3 and me[0]["mtgo"] == 4 and me[2]["matches"] == 0
+    assert me[2]["win_rate"] is None and me[2]["cost"] == 0.0
+    # what beats you: the three largest share x (50% - WR) with >= 10 matches
+    beats = rh.what_beats(me)
+    assert [r["opponent"] for r in beats] == ["Big", "Mid", "Small"]
+    assert [round(r["cost"] * 100, 2) for r in beats] == [2.5, 2.0, 1.33]
+    assert rh.what_beats(me, top=5) == [r for r in me if r["opponent"] in
+                                        ("Big", "Mid", "Small", "Tiny")]
+    # an exact tie goes by name
+    tie = [{"opponent": o, "share": 0.25, "win_rate": 0.4, "matches": 20, "cost": 0.25 * 0.1}
+           for o in ("Zed", "Amy", "Bob")]
+    assert [r["opponent"] for r in rh.what_beats(tie)] == ["Amy", "Bob", "Zed"]
+    # the rendered view carries exactly those, in that order, with the words a player reads
+    view = rh.deck_view("Me", data)
+    assert view.startswith('<p class="summary"><strong>Me</strong> — forecast share 10.0% of the '
+                           "field; expected win rate 50.0% against the forecast field; favored "
+                           "up to ~34%; coverage 92%.</p>")
+    assert re.findall(r'<tr class="(\w+)">', view) == [r["verdict"] for r in me]
+    assert '<td class="n">50<small> (3 imputed, 4 MTGO)</small></td>' in view
+    assert '<td class="n">30</td>' in view and '<td class="n">0</td>' in view
+    assert '<td class="n">–</td><td class="n">0</td><td class="verdict"><span class="sw nodata" ' \
+        'aria-hidden="true"></span>too few matches</td>' in view
+    assert re.findall(r"<li><strong>(\w+)</strong>", view) == ["Big", "Mid", "Small"]
+    assert ("<li><strong>Big</strong>: 41.7% over 50 matches, on 30.0% of the field — costs about "
+            "2.5 points of expected win rate.</li>") in view
+    assert rh.deck_view("Nobody", data) == ""
+    # low coverage says so in the summary
+    pos[0]["matchup_coverage"] = 0.4
+    assert "coverage 40% (under 90%: too little of the field is known to rank by).</p>" in \
+        rh.deck_view("Me", rh.deck_data(pos, field, rows))
+
+
+def test_your_deck_section_pre_renders_the_default_deck_from_the_blob(tmp_path):
+    """The default deck's view is server-rendered between the position table and the
+    heatmap; re-rendering it in Python from the parsed blob gives the identical markup, so
+    the blob carries everything the script needs (the JS-free half of the comparison)."""
+    inp, html = _fixture_page(tmp_path)
+    data = _blob(html)
+    assert html.index('aria-label="Position"') \
+        < html.index('<section class="deck" id="your-deck">') < html.index("<h2>Your deck</h2>") \
+        < html.index(f'id="{rh.DATA_ID}"') < html.index("<h2>5. Matchups</h2>")
+    assert "<h2>8." not in html                              # unnumbered, like "What changed"
+    assert rh.default_deck(inp.position) == "A"
+    view = _deck_view(html)
+    assert view.startswith(' data-deck="A">')
+    assert _inner(view) == rh.deck_view("A", data)
+    # the select: every positioned deck, alphabetical, the default selected; a noscript note
+    assert ('<select id="deck-select" name="deck"><option value="A" selected>A</option>'
+            '<option value="B">B</option><option value="C">C</option></select>') in html
+    assert "<noscript>" in html and "this shows A." in html
+    assert '<label for="deck-select">Deck</label>' in html
+    # the fixture's numbers: A is favored against B on 51 matches, one of them MTGO
+    assert ('<tr class="favorable"><td class="archetype">B</td><td class="n">40.0%</td>'
+            '<td class="n">59.0%</td><td class="n">51<small> (1 MTGO)</small></td>') in view
+    assert "No deck with 10 or more matches beats A this period." in view
+    # B's view, the one the script renders on change, loses to A by 5.4 points
+    assert ("<li><strong>A</strong>: 41.0% over 51 matches, on 60.0% of the field — costs about "
+            "5.4 points of expected win rate.</li>") in rh.deck_view("B", data)
+    # the note under the view and the script tags
+    assert "Choosing a deck puts <code>#deck=…</code> in the address" in html
+    assert html.count("<script>") == 1 and 'window.mtgmetaDeck' in html
+    assert "</script" not in rh.DECK_SCRIPT
+    # the markdown brief did not change
+    assert "Your deck" not in b.render(inp) and "deck-select" not in b.render(inp)
+
+
+def test_your_deck_without_a_position_table_is_one_sentence_and_an_empty_blob():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        matchups_now=_pair("A", "B", 40, 20),
+                        period="p")
+    html = rh.render(inp, [], [{"archetype": "A", "share": 1.0}])
+    _inline_only(html)
+    section = html.split('<section class="deck"')[1].split("</section>")[0]
+    assert "<p>No position table yet, so no deck to pick.</p>" in section
+    assert "<select" not in html and 'id="deck-view"' not in html
+    assert _blob(html) == {"decks": [], "field": [], "matchups": [], "rules": _blob(html)["rules"]}
+    # positioned but never met anyone: the view says so instead of an empty table
+    pos = [{"archetype": "Solo", "expected_wr": 0.5, "matchup_coverage": 1.0,
+            "forecast_share": 1.0, "matches": 0, "saturation_share": None}]
+    html = rh.render(inp, pos, [{"archetype": "Solo", "share": 1.0}])
+    assert "<p>No matchups recorded for Solo this period.</p>" in html
+    assert [t["name"] for t in _parse(html).tables] == ["Forecast field", "Position"]
+    assert "No deck with 10 or more matches beats Solo this period." in html
+
+
+def _launch(p):
+    """Chromium as the Melee browser tests find it: Playwright's own, else the system
+    Chrome, else skip."""
+    import glob
+    import os
+    kw = {}
+    exes = glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")
+    if exes:
+        kw["executable_path"] = exes[0]
+    try:
+        return p.chromium.launch(**kw)
+    except Exception as exc:                               # no bundled browser (CI)
+        if "Executable doesn't exist" not in str(exc):
+            raise
+    if os.path.exists("/usr/bin/google-chrome"):
+        try:
+            return p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        except Exception:
+            pass
+    pytest.skip("Chromium not installed")
+
+
+def test_your_deck_script_rerenders_on_change_updates_the_hash_and_matches_python(tmp_path):
+    """Headless Chromium: choosing another deck swaps the view for the script's render of
+    it — which is, string for string, what the Python renderer gives — and writes
+    #deck=<name> to the address; a page opened with the hash restores that deck."""
+    pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import sync_playwright
+
+    names = [f"Deck {i:02d}" for i in range(14)] + ["Ampersand & Co", "O'Neill's <Pile>"]
+    field = [{"archetype": n, "share": 0.08 - 0.004 * i} for i, n in enumerate(names)]
+    rows = []
+    for i, a in enumerate(names):
+        for j, o in enumerate(names[i + 1:], start=i + 1):
+            rows += _pair(a, o, 7 + 5 * ((i + j) % 9), (i * 7 + j * 3) % (7 + 5 * ((i + j) % 9)),
+                          mtgo=(i + j) % 3)
+    rows[0]["imputed_matches"] = 2
+    position = [{"archetype": n, "expected_wr": 0.5 + 0.01 * (i % 5 - 2),
+                 "matchup_coverage": 0.9 + 0.01 * (i % 10), "forecast_share": f["share"],
+                 "matches": 100, "saturation_share": None if i % 4 else 0.01 * i}
+                for i, (n, f) in enumerate(zip(names, field, strict=True))]
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        period="p", matchups_now=rows)
+    html = rh.render(inp, position, field)
+    _inline_only(html)
+    data = _blob(html)
+    default = rh.default_deck(position)
+    path = tmp_path / "report.html"
+    path.write_text(html, encoding="utf-8")
+
+    with sync_playwright() as p:
+        browser = _launch(p)
+        page = browser.new_page(viewport={"width": 390, "height": 800})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(path.resolve().as_uri())
+        assert page.evaluate("location.hash") == ""
+        assert page.input_value("#deck-select") == default
+        # the script's render is the Python render, for every deck (names with &, ' and <
+        # included), and its percent formatting is Python's
+        for name in names:
+            assert page.evaluate("n => window.mtgmetaDeck.render(n)", name) == \
+                rh.deck_view(name, data), name
+        for x in (0.0, 0.1225, 0.0625, 0.125, 0.5, 0.59016393, 1 / 3, 0.995, 0.9999, 1.0):
+            assert page.evaluate("x => window.mtgmetaDeck.pct(x)", x) == rh._pct(x), x
+            assert page.evaluate("x => window.mtgmetaDeck.pct(x, 0)", x) == rh._pct(x, 0), x
+        # choosing a deck swaps the view and writes the hash
+        page.select_option("#deck-select", "Deck 07")
+        assert page.evaluate("location.hash") == "#deck=Deck%2007"
+        assert page.get_attribute("#deck-view", "data-deck") == "Deck 07"
+        rows07 = page.eval_on_selector_all(
+            "#deck-view tbody tr", "trs => trs.map(tr => [tr.className, tr.cells[0].textContent, "
+                                   "tr.cells[4].textContent])")
+        want = rh.deck_rows("Deck 07", data)
+        assert rows07 == [[r["verdict"], r["opponent"], rh.VERDICT_WORDS[r["verdict"]]]
+                          for r in want]
+        assert [r["opponent"] for r in want] != sorted(r["opponent"] for r in want)  # by share
+        assert page.text_content("#deck-view p.summary").startswith("Deck 07 — forecast share ")
+        beats = page.eval_on_selector_all("#deck-view ol.beats li strong",
+                                          "els => els.map(e => e.textContent)")
+        assert beats == [r["opponent"] for r in rh.what_beats(want)] and len(beats) == 3
+        page.select_option("#deck-select", "O'Neill's <Pile>")
+        assert page.evaluate("decodeURIComponent(location.hash)") == "#deck=O'Neill's <Pile>"
+        assert page.text_content("#deck-view p.summary strong") == "O'Neill's <Pile>"
+        # a shared link restores the deck; a bad one is ignored
+        page.goto(path.resolve().as_uri() + "#deck=Deck%2011")
+        assert page.input_value("#deck-select") == "Deck 11"
+        assert page.get_attribute("#deck-view", "data-deck") == "Deck 11"
+        page.goto("about:blank")                      # a hash-only goto would not reload
+        page.goto(path.resolve().as_uri() + "#deck=Nope")
+        assert page.input_value("#deck-select") == default
+        assert page.get_attribute("#deck-view", "data-deck") == default
+        # the phone layout has no horizontal page scroll (the table scrolls inside its wrapper)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        browser.close()
+    assert errors == []

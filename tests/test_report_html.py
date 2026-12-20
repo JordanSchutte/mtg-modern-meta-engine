@@ -231,8 +231,9 @@ def test_past_weeks_list_is_relative_only_newest_first_and_cut_to_eight():
     # relative only: no scheme, no leading slash, no directory (the watcher adds reports/
     # for the root index.html); the parser sees the same hrefs and nothing else external
     assert all(re.fullmatch(r"report-\d{4}-\d{2}-\d{2}\.html", h) for h in hrefs)
-    assert page.external == hrefs and page.scripts == 0
-    assert not re.search(r"https?://", html)
+    # the parser sees the same hrefs plus the footer's three repository links (#69), nothing else
+    assert page.external == hrefs + FOOTER_LINKS and page.scripts == 0
+    assert all(u.startswith(ALLOWED) for u in URL.findall(html))
     # placement: after the data notes, before the footer, as an unnumbered section
     assert html.index("<h2>7. Data notes</h2>") < html.index("<h2>Past weeks</h2>") \
         < html.index("<footer>")
@@ -244,8 +245,8 @@ def test_past_weeks_list_is_absent_without_dated_reports():
     inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
     for weeks in (None, [], [date(2026, 11, 16)]):          # none, empty, only this page's week
         html = rh.render(inp, [], [], past_weeks=weeks)
-        assert "Past weeks" not in html and "<a " not in html
-        assert _parse(html).external == []
+        assert "Past weeks" not in html and "report-" not in html
+        _inline_only(html)                      # only the footer's repository links remain
 
 
 def test_past_weeks_reads_the_dated_reports_on_disk(tmp_path):
@@ -261,8 +262,9 @@ def test_past_weeks_reads_the_dated_reports_on_disk(tmp_path):
     assert b.past_weeks(tmp_path) == [date(2026, 11, 16), date(2026, 11, 9), date(2026, 11, 2)]
     # what build_brief.py does: the list from disk into the page; this week's own entry drops
     html = rh.render(inp, inp.position, inp.field, past_weeks=b.past_weeks(tmp_path))
-    assert HREF.findall(html) == ["report-2026-11-09.html", "report-2026-11-02.html"]
-    assert not re.search(r"https?://", html)
+    assert [h for h in HREF.findall(html) if h.startswith("report-")] == \
+        ["report-2026-11-09.html", "report-2026-11-02.html"]
+    assert all(u.startswith(ALLOWED) for u in URL.findall(html))
 
 
 # -- the trust header and "what changed" (#67) --------------------------------------

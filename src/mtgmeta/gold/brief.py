@@ -841,11 +841,14 @@ def _period_line(period: str | None) -> str:
             f"matchups and positioning below count only matches from this period._")
 
 
+SHRINKAGE = ("Matchup win rates are *shrunk*: pulled toward 50% by ten imaginary even matches, "
+             "so a 3–0 record doesn't read as 100%.")   # the one shrinkage sentence (brief, page)
+
+
 def position_explainer() -> str:
     """Expected win rate, shrinkage and coverage in one paragraph (brief and HTML report)."""
     return ("Expected win rate = the deck's matchup win rates weighted by the forecast field "
-            "(a mirror counts 50%). Matchup win rates are *shrunk*: pulled toward 50% by ten "
-            "imaginary even matches, so a 3–0 record doesn't read as 100%. Coverage is how much "
+            f"(a mirror counts 50%). {SHRINKAGE} Coverage is how much "
             f"of the forecast field the deck has a known matchup against; decks below "
             f"{MIN_COVERAGE:.0%} coverage are left out.")
 

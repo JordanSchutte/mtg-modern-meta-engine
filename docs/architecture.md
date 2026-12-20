@@ -414,10 +414,12 @@ not a markdown-to-HTML conversion: both renderers read the dataclass and share
 the pure pieces (`movers`, `best_positioned`, `underplayed`, `swings`,
 `track_record`, `describe_model`, the backtest, position, paper-status and
 track-record sentences, the paper-dark line), so the two outputs cannot drift
-apart. Everything is inline — one `<style>` block, no scripts,
-fonts, images or links out — because the file is opened from disk after
+apart. Everything is inline — one `<style>` block, no scripts (since #68, two
+inline ones: the deck view's data blob and its behaviour; still nothing
+fetched), fonts, images or links out — because the file is opened from disk after
 `sync_local.py` (which prints its path) and is served as-is by GitHub Pages
-(#66, below); a test asserts there is no `http(s)://` in the rendered page. Layout is a single column with horizontally scrolling tables,
+(#66, below); a test asserts the only `http(s)://` on the rendered page are the
+footer's repository links. Layout is a single column with horizontally scrolling tables,
 light and dark via `prefers-color-scheme`. Differences from the markdown by
 design: the position table lists every deck, with rows under 90% coverage
 greyed rather than dropped (★ marks the markdown's best-positioned set); the
@@ -540,6 +542,52 @@ this file. The inline rule stands otherwise — no scripts, fonts, images or
 tracking — and the test that forbade any `http(s)://` is now an allow-list of
 exactly the repository URL prefix, with the three hrefs asserted verbatim. A
 `feedback` issue is read by the weekly planner the way an `idea` issue is.
+
+**Your deck view (#68).** Roadmap item 5, the second of the reader's three
+questions — *how is my deck positioned and what beats it?* — as a section
+between the position table and the heatmap, for a player who will not run
+SQL. The pipeline embeds one JSON blob in the page,
+`<script type="application/json" id="mtgmeta-data">` (`report_html.deck_data`):
+one entry per positioned archetype (forecast share, expected win rate,
+coverage, saturation share — the key is omitted when the table predates #31 —
+and matches), the field's shares, the current period's non-mirror matchup rows
+whose `a` is a positioned deck (`a`, `b`, `win_rate_shrunk`, `matches`,
+`imputed_matches`, `mtgo_matches`, straight from `BriefInputs.matchups_now`),
+and the thresholds the verdicts use, so the page and the script cannot
+disagree on them. `</` is written `<\/` and `<!--` as `\u003c!--` inside the
+JSON so no archetype name can end the element; a test keeps a 60-deck period
+with every pair met under 600 KB (the fixture's blob is under 2 KB), well
+inside the 1 MB the issue allows, and nothing is ever fetched, so the page
+works from Pages and from a local file alike. The section: a `<select>` of
+every positioned deck (alphabetical) defaulting to the best-positioned deck
+with ≥ 90% coverage, else the largest forecast share (`default_deck`); a
+one-line summary (forecast share, expected win rate against the forecast
+field, "favored up to", coverage with a note under 90%); the deck's matchups
+sorted by the opponent's forecast share — every opponent in the field plus
+every opponent it has a row against, an unmet field deck showing as 0 matches,
+which is what coverage under 100% means — with the shrunk win rate, the
+matches (imputed and MTGO counts as small text) and a plain-words verdict:
+*favorable* ≥ 55%, *unfavorable* ≤ 45%, *even* between, *too few matches*
+under 10; and "What beats you most", the three opponents with the largest
+forecast share × (50% − win rate) among those with ≥ 10 matches — the
+expected win rate each costs the deck, printed in points. Progressive
+enhancement: the default deck's view is rendered in Python (`deck_view`), so
+the section reads with JavaScript off (a `<noscript>` note says which deck it
+shows), and one inline script — no library, the page's second and last
+`<script>` — re-renders the chosen deck from the blob on change, writes the
+choice to the URL hash (`#deck=<name>`, `history.replaceState`) and restores
+it on load so a link can be shared. The browser computes nothing statistical:
+sorting, the three thresholds and the share × margin product only (the
+pipeline could precompute the last if that is ever preferred). The script's
+`render` builds the same strings as the Python renderer — its percent
+formatting reproduces Python's `.1f` rounding, exact halves to even — and the
+headless-Chromium test asserts the two are equal string for string for every
+deck in a 16-deck synthetic period (names with `&`, `'` and `<` included), that
+changing the select re-renders and updates the hash, and that a hash on load
+restores the deck; it skips when no Chromium is installed, as the Melee browser
+tests do. The inline rule now reads: exactly two inline script tags (the blob
+and the behaviour), no `src=` anywhere, the three footer links the only URLs.
+The markdown brief is unchanged; the matrix, forecast and tables are untouched.
 
 ## Local refresh for the MCP server
 

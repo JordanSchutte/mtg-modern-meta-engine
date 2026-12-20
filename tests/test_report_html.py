@@ -2,7 +2,7 @@
 (forecast field, track record, position, swings, data notes) and the matchup heatmap."""
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 
 from test_brief import (
@@ -249,6 +249,112 @@ def test_past_weeks_reads_the_dated_reports_on_disk(tmp_path):
     html = rh.render(inp, inp.position, inp.field, past_weeks=b.past_weeks(tmp_path))
     assert HREF.findall(html) == ["report-2026-11-09.html", "report-2026-11-02.html"]
     assert not re.search(r"https?://", html)
+
+
+# -- the trust header and "what changed" (#67) --------------------------------------
+
+def _before_section_one(html: str) -> str:
+    return html.split("<main>")[1].split("<h2>1. ")[0]
+
+
+def test_trust_header_renders_the_fixture_counts_and_what_changed_leads(tmp_path):
+    """The strip under the title carries the brief's trust lines (same helper, same
+    numbers: 2 events, 4 lists, 50 known matches, 1 of 1 pair dense, 100% covered),
+    then "What changed" is the first h2, before section 1; no badge while the period has
+    paper. The page's own period paragraph is gone (the strip names the period)."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY, env={})
+    html = rh.render(inp, inp.position, inp.field)
+    page = _parse(html)
+    assert page.external == [] and page.scripts == 0 and not re.search(r"https?://", html)
+    top = _before_section_one(html)
+    assert top.index("<h1>") < top.index('<ul class="trust"') \
+        < top.index("<h2>What changed since last week</h2>")
+    assert '<li class="as_of"><b>Data as of:</b> 2026-11-16 (local build); refreshes twice a ' \
+        "day.</li>" in top
+    assert ("<li class=\"period\"><b>Rules period:</b> 2026-05-18 — the rules deciding each list's "
+            "archetype.</li>") in top
+    assert ('<li class="paper"><b>Paper data this period:</b> 2 Melee events, 4 usable lists, '
+            "50 Modern Swiss matches with both decks known; last paper event 2026-11-13.</li>"
+            ) in top
+    assert ('<li class="mtgo"><b>MTGO data:</b> 1 event with 32 lists this week; 1 event with '
+            "32 lists this period.</li>") in top
+    assert ('<li class="matrix"><b>Matchup matrix:</b> 1 of 1 archetype pair has 30+ matches; '
+            "decks with 90%+ coverage hold 100% of the forecast field.</li>") in top
+    assert 'class="badge"' not in html and b.PAPER_DARK_BADGE not in html
+    # the same facts as the markdown, label for label
+    for _key, label, line in b.trust_lines(inp):
+        assert f"- {label}: {line}" in text and f"<b>{label}:</b> {rh._t(line)}" in html
+    # first brief: the two bullets the markdown has, as a list
+    changed = top.split("<h2>What changed since last week</h2>")[1]
+    assert changed.count("<li>") == 2
+    assert "<li>No earlier brief to compare against yet; movers start next week.</li>" in changed
+    assert "<li>1 new MTGO top-8 bracket match joined the matrix this week" in changed
+    assert "<p>" not in changed.split("</section>")[0]
+    # tables and sections after it are what they were
+    assert {t["name"] for t in page.tables} == {"Forecast field", "Position", "Matchup swings",
+                                                "Paper events this week"}
+    assert html.count('class="fill"') == 6
+    assert "<dt>Rules period</dt><dd>2026-05-18</dd>" in html         # the footer still names it
+
+    # the following week: movers lead, the run stamp from the Actions env, code spans
+    # in a model-flip bullet become <code>
+    b.write(text, inp.target_week, tmp_path)
+    next_monday = TODAY + timedelta(days=7)
+    _synthetic(tmp_path, next_monday, a_share=0.75)
+    text2, inp2 = b.run(tmp_path, today=next_monday,
+                        generated_at=datetime(2026, 11, 23, 14, 5, tzinfo=UTC),
+                        env={"GITHUB_RUN_NUMBER": "412"})
+    inp2.previous_model = "paper_last"                                 # pretend a flip
+    html2 = rh.render(inp2, inp2.position, inp2.field)
+    _parse(html2)
+    top2 = _before_section_one(html2)
+    assert "<b>Data as of:</b> 2026-11-23 14:05 UTC (GitHub Actions run #412); refreshes" in top2
+    changed2 = top2.split("<h2>What changed since last week</h2>")[1]
+    assert changed2.index("<li>Movers since the brief for the week of 2026-11-16") \
+        < changed2.index("<li>Model changed: <code>paper_last</code> → <code>blend(0.5,1,1)</code>")
+    assert "A +15.0 pts (now 75.0%); B -15.0 pts (now 25.0%)" in changed2
+    assert changed2.count("<li>") == 3                                 # + the MTGO match
+
+
+def test_paper_dark_badge_is_on_the_page_only_when_the_period_has_no_paper(tmp_path):
+    _paper_dark(tmp_path, DARK_TODAY, "mtgo_recent(2)")
+    rules = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=rules, env={})
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)
+    top = _before_section_one(html)
+    assert ('<li class="paper"><b>Paper data this period:</b> no Melee events this period yet.'
+            f'<span class="badge">{b.PAPER_DARK_BADGE}</span></li>') in top
+    assert html.count('class="badge"') == 1 and "--badge:" in html   # styled in both modes
+    assert f"**{b.PAPER_DARK_BADGE}.**" in text                       # the markdown's version
+    # one sentence, no list, when there is nothing to compare against
+    changed = top.split("<h2>What changed since last week</h2>")[1].split("</section>")[0]
+    assert changed.strip() == "<p>No earlier brief to compare against yet; changes start next "\
+        "week.</p>"
+    # the same data under the old rules: paper (stale) exists, so no badge
+    text, inp = b.run(tmp_path, today=DARK_TODAY, env={},
+                      config_dir=_rules(tmp_path / "rules-old", "2026-05-18"))
+    html = rh.render(inp, inp.position, inp.field)
+    assert 'class="badge"' not in html and "1 Melee event, 181 usable lists" in html
+
+
+def test_what_changed_is_one_sentence_when_nothing_moved():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        model="blend(0.5,1,1)", period="2026-05-18",
+                        field=[{"archetype": "A", "share": 0.6}], previous_date=date(2026, 11, 9),
+                        previous_field={"A": 0.6}, previous_model="blend(0.5,1,1)",
+                        previous_period="2026-05-18")
+    html = rh.render(inp, [], inp.field)
+    _parse(html)
+    top = _before_section_one(html)
+    assert f"<p>{b.nothing_changed(inp)}</p>" in top and "<li>" not in top.split('</ul>')[-1]
+    assert "Nothing moved since the brief for the week of 2026-11-09" in top
+    # a period change alone makes it a list again
+    inp.previous_period = "2026-05-11"
+    top = _before_section_one(rh.render(inp, [], inp.field))
+    assert "<li>Rules period changed: 2026-05-11 → 2026-05-18;" in top
+    assert "Nothing moved" not in top
 
 
 # -- the track record ---------------------------------------------------------------

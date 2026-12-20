@@ -4,10 +4,15 @@ Rendered from the same ``BriefInputs`` the markdown brief is rendered from, so
 the two can never disagree: there is no markdown-to-HTML step, the numbers are
 read from the dataclass and the pure pieces in ``brief.py`` (movers, best
 positioned, underplayed, swings, the track record, the model, backtest, paper
-status and track record sentences, the paper-dark line) are reused. Sections
-follow the brief's order and numbering (1 forecast field, 2 track record, 3
-movers, 4 position); the page adds the matchup heatmap as section 5, so matrix
-changes and data notes are 6 and 7 here.
+status and track record sentences, the paper-dark line, the trust lines and
+"what changed") are reused. Under the title sits the trust header (#67): one
+compact strip saying when the data was built and by which run, the rules
+period, the paper and MTGO data in the current period and how dense the matrix
+is, with a "Paper dark — MTGO only" badge when the forecast has no paper in the
+period; then "What changed since last week" as the first content block.
+Sections follow the brief's order and numbering (1 forecast field, 2 track
+record, 3 movers, 4 position); the page adds the matchup heatmap as section 5,
+so matrix changes and data notes are 6 and 7 here.
 
 Everything is inline — CSS in a ``<style>`` block, no scripts, no fonts, no
 images, no external reference of any kind — because the file is opened from
@@ -62,6 +67,7 @@ CSS = """
   --h0: #efefef; --hatch: #9a9a9a;
   --hp1: #c5d9f4; --hp2: #9ac3f6; --hp3: #6fabf8; --hp4: #3d93f8;
   --hn1: #f2cfc0; --hn2: #f1ae91; --hn3: #ed8b60; --hn4: #e76620;
+  --badge: #ed8b60; --badge-ink: #191919;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -71,6 +77,7 @@ CSS = """
     --h0: #383838; --hatch: #6a6a6a;
     --hp1: #34455b; --hp2: #2d517e; --hp3: #205ca2; --hp4: #0067c8;
     --hn1: #583c30; --hn2: #773e24; --hn3: #963d08; --hn4: #b63800;
+    --badge: #e76620; --badge-ink: #191919;
   }
 }
 * { box-sizing: border-box; }
@@ -108,6 +115,17 @@ tr.low td.archetype { font-style: italic; }
 tr.low .bar .fill { opacity: .45; }
 ul { padding-left: 1.2rem; }
 .past-weeks a { color: var(--bar); }
+ul.trust { list-style: none; margin: .75rem 0 0; padding: .6rem .9rem; background: var(--surface);
+           border: 1px solid var(--line); border-radius: 6px; font-size: .9375rem; }
+ul.trust li { margin: .15rem 0; }
+ul.trust li + li { border-top: 1px solid var(--line); padding-top: .15rem; }
+ul.trust b { font-weight: 600; }
+.badge { display: inline-block; margin-left: .35em; padding: 0 .55em; border-radius: 999px;
+         background: var(--badge); color: var(--badge-ink); font-weight: 600; font-size: .8125rem;
+         line-height: 1.5; white-space: nowrap; }
+section.changed { margin: 1.25rem 0 0; }
+section.changed h2 { margin-top: 0; border-top: 0; padding-top: 0; }
+section.changed ul { margin: .25rem 0; }
 footer { margin-top: 2.5rem; padding-top: .75rem; border-top: 1px solid var(--line);
          color: var(--muted); font-size: .875rem; }
 footer dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem;
@@ -186,16 +204,36 @@ def _td(text: str, cls: str = "") -> str:
 # -- sections ----------------------------------------------------------------------
 
 def _header(inp: BriefInputs) -> list[str]:
-    period = (f"Rules period <strong>{escape(inp.period)}</strong> "
-              f"(<code>config/archetypes/modern-{escape(inp.period)}.yml</code>) — the matchups "
-              "and positioning below count only matches from this period."
-              if inp.period else
-              "Rules period: none yet (no classified paper lists; the matrix and forecast have "
-              "nothing to pool).")
+    """Title, the one-line provenance, and the trust strip; the rules period lives in the
+    strip (it used to be a paragraph of its own here)."""
     return [f"<h1>Modern meta brief — week of {inp.target_week.isoformat()}</h1>",
             f'<p class="muted small">Generated {inp.today.isoformat()} from the gold tables. '
-            f'“This week” below is {inp.since.isoformat()} to {inp.today.isoformat()}.</p>',
-            f'<p class="muted small">{period}</p>']
+            f'“This week” below is {inp.since.isoformat()} to {inp.today.isoformat()}. The '
+            "matchups and positioning below count only matches from the rules period.</p>",
+            _trust_strip(inp)]
+
+
+def _trust_strip(inp: BriefInputs) -> str:
+    """The trust header (#67): the brief's ``trust_lines`` as one compact strip under the
+    title, label in bold, one line each; the paper line carries the paper-dark badge
+    (page-only styling of ``brief.paper_dark``) when the forecast has no paper in the
+    current rules period."""
+    items = []
+    for key, label, text in b.trust_lines(inp):
+        badge = (f'<span class="badge">{escape(b.PAPER_DARK_BADGE)}</span>'
+                 if key == "paper" and b.paper_dark(inp) else "")
+        items.append(f'<li class="{key}"><b>{escape(label)}:</b> {_t(text)}{badge}</li>')
+    return '<ul class="trust" aria-label="Data behind this brief">' + "".join(items) + "</ul>"
+
+
+def _what_changed(inp: BriefInputs) -> list[str]:
+    """The first content block (#67): the brief's ``what_changed`` bullets, or its one
+    sentence when nothing moved."""
+    changed = b.what_changed(inp)
+    body = ("<ul>" + "".join(f"<li>{_t(c)}</li>" for c in changed) + "</ul>" if changed
+            else f"<p>{_t(b.nothing_changed(inp))}</p>")
+    return ['<section class="changed">', "<h2>What changed since last week</h2>", body,
+            "</section>"]
 
 
 def _forecast_field(inp: BriefInputs, field: list[dict]) -> list[str]:
@@ -544,7 +582,8 @@ def render(inputs: BriefInputs, position: list[dict], field: list[dict], *,
     the newest ``PAST_WEEKS`` of them, minus this page's own week, become the
     "Past weeks" list near the bottom. None or empty: no list.
     """
-    body = (_header(inputs) + _forecast_field(inputs, field) + _track_record(inputs.scores)
+    body = (_header(inputs) + _what_changed(inputs)
+            + _forecast_field(inputs, field) + _track_record(inputs.scores)
             + _movers(inputs, field)
             + _position(position) + _matchups(inputs, field) + _matrix_changes(inputs)
             + _data_notes(inputs) + _past_weeks(inputs, past_weeks))

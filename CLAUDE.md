@@ -91,7 +91,13 @@ own instructions name a specific issue, in which case take that one. Then:
    `success`. Then merge it yourself (`gh api -X PUT
    repos/<repo>/pulls/<n>/merge -f merge_method=merge`), wait for CI first
    (poll the head's check-runs; up to 20 minutes), and append one line to
-   the issue comment: "Auto-merged: <paths touched>". If the check is red,
+   the issue comment: "Auto-merged: <paths touched>". Branch protection is
+   binding for every token (no admin bypass since Dec 19 2026) and requires
+   the branch to be up to date: if the PR's `mergeable_state` is `behind`,
+   run `gh api -X PUT repos/<repo>/pulls/<n>/update-branch` (a merge commit
+   from `main`, never a rebase), wait for the new head's check to pass, then
+   merge; a merge refused with HTTP 405 means a check is missing or the
+   branch is behind — never retry around it. If the check is red,
    fix it on the same branch if the cause is yours, otherwise leave the PR
    open and say why. If the PR touches a risky path, leave it open and
    write "Needs Jordan's review: <risky path>" in the PR description's

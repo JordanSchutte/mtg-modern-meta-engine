@@ -1,6 +1,6 @@
 """Weekly meta brief: the pure pieces and an end-to-end run on synthetic silver + gold."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pyarrow as pa
@@ -467,3 +467,170 @@ def test_track_record_table_shows_only_the_latest_weekends(tmp_path):
     assert f"Last {b.TRACK_RECORD_ROWS} scored weekends:" in section
     assert "| 2026-08-03 |" not in section and "| 2026-08-10 |" not in section
     assert "| 2026-08-17 |" in section and f"| {weeks[-1].isoformat()} |" in section
+
+
+# -- the trust header and "what changed" (#67) --------------------------------------
+
+TRUST_FIXTURE = [   # the fixture's header lines, as the markdown prints them
+    "- Data as of: 2026-11-16 (local build); refreshes twice a day.",
+    "- Rules period: 2026-05-18 — the rules deciding each list's archetype.",
+    "- Paper data this period: 2 Melee events, 4 usable lists, 50 Modern Swiss matches with "
+    "both decks known; last paper event 2026-11-13.",
+    "- MTGO data: 1 event with 32 lists this week; 1 event with 32 lists this period.",
+    "- Matchup matrix: 1 of 1 archetype pair has 30+ matches; decks with 90%+ coverage hold "
+    "100% of the forecast field.",
+]
+
+
+def _top(text: str) -> str:
+    return text.split("## 1.")[0]
+
+
+def test_trust_header_counts_the_period_from_the_fixture(tmp_path):
+    """Both fixture events fall in the 05-18 period: 2 events, 4 usable lists (the empty
+    one is not), 50 Swiss matches with both decks known, the last event three days ago;
+    MTGO this week and this period are the same one event; the matrix's one pair has 51
+    matches and both decks have full coverage. ``env={}`` stands for a laptop run (CI
+    sets GITHUB_RUN_NUMBER, which must not leak into the fixture's text)."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY, env={})
+    assert (inp.period_paper_events, inp.period_paper_lists, inp.period_known_matches,
+            inp.period_last_paper) == (2, 4, 50, "2026-11-13")
+    assert (inp.mtgo_events_period, inp.mtgo_lists_period) == (1, 32)
+    assert inp.generated_at is None and inp.run == "local build"      # a pretend today
+    assert b.matrix_density(inp.matchups_now) == (1, 1)
+    assert b.covered_share(inp.position) == 1.0
+    assert not b.paper_dark(inp)
+    top = _top(text)
+    assert "**Data behind this brief**" in top
+    for line in TRUST_FIXTURE:
+        assert line in top
+    assert b.PAPER_DARK_BADGE not in text
+    # the header sits before section 1 and after the title; the old period line is kept
+    assert top.index("_Rules period: **2026-05-18**") < top.index("**Data behind this brief**")
+    assert top.index("**Data behind this brief**") < top.index("**What changed since last week**")
+    # first brief on record: it says so, and the week's MTGO bracket match is the change
+    changed = top.split("**What changed since last week**")[1]
+    assert changed.strip().splitlines() == [
+        "- No earlier brief to compare against yet; movers start next week.",
+        "- 1 new MTGO top-8 bracket match joined the matrix this week (win rates only, never "
+        "meta share)."]
+    # the marker JSON is unchanged by the header
+    marker = b.read_marker(text)
+    assert set(marker) == {"target_week", "generated", "model", "period", "field"}
+    assert marker["field"] == {"A": 0.6, "B": 0.4} and marker["period"] == "2026-05-18"
+
+    # next week, with a clock time and an Actions run: movers lead the block, the marker's
+    # model and period match so neither is called a change
+    b.write(text, inp.target_week, tmp_path)
+    next_monday = TODAY + timedelta(days=7)
+    _synthetic(tmp_path, next_monday, a_share=0.75)
+    stamp = datetime(2026, 11, 23, 14, 5, tzinfo=UTC)
+    text2, inp2 = b.run(tmp_path, today=next_monday, generated_at=stamp,
+                        env={"GITHUB_RUN_NUMBER": "412", "GITHUB_RUN_ID": "9001"})
+    assert inp2.previous_model == "blend(0.5,1,1)" and inp2.previous_period == "2026-05-18"
+    assert b.data_as_of(inp2) == "2026-11-23 14:05 UTC"
+    assert ("- Data as of: 2026-11-23 14:05 UTC (GitHub Actions run #412, id 9001); refreshes "
+            "twice a day." in _top(text2))
+    assert b.what_changed(inp2) == [
+        "Movers since the brief for the week of 2026-11-16 (forecast share, more than 1.5 "
+        "points): A +15.0 pts (now 75.0%); B -15.0 pts (now 25.0%).",
+        "1 new MTGO top-8 bracket match joined the matrix this week (win rates only, never "
+        "meta share)."]
+    assert "- Movers since the brief for the week of 2026-11-16" in _top(text2)
+    assert "last paper event 2026-11-20." in _top(text2)
+    assert b.read_marker(text2)["field"] == {"A": 0.75, "B": 0.25}
+
+
+def test_what_changed_names_model_and_period_flips_and_is_one_sentence_when_nothing_moved():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        model="blend(0.5,1,1)", period="2026-05-18",
+                        field=[{"archetype": "A", "share": 0.6}, {"archetype": "B", "share": 0.4}],
+                        previous_date=date(2026, 11, 9), previous_field={"A": 0.6, "B": 0.4},
+                        previous_model="blend(0.5,1,1)", previous_period="2026-05-18")
+    assert b.what_changed(inp) == []                            # nothing moved at all
+    assert b.nothing_changed(inp) == (
+        "Nothing moved since the brief for the week of 2026-11-09: same model, same rules "
+        "period, no archetype's forecast share moved more than 1.5 points, and no new MTGO "
+        "bracket matches.")
+    text = b.render(inp)
+    assert b.nothing_changed(inp) in _top(text)
+    assert "- Movers" not in text and "Model changed" not in text
+    # a model flip and a period change against the previous marker, in that order; new MTGO
+    # matches count only once there is a matrix for them to have joined
+    inp.model, inp.previous_period, inp.new_mtgo_matches = "mtgo_recent(2)", "2026-05-11", 7
+    assert b.what_changed(inp) == [
+        "Model changed: `blend(0.5,1,1)` → `mtgo_recent(2)` (MTGO lists from the last 2 "
+        "week(s)); the backtest picks the model each run.",
+        "Rules period changed: 2026-05-11 → 2026-05-18; the matchups and positioning now count "
+        "only this period's matches, so they start thin."]
+    inp.matchups_now = [{"archetype": "A", "opponent": "B", "is_mirror": False, "matches": 7}]
+    assert b.what_changed(inp)[-1].startswith("7 new MTGO top-8 bracket matches joined")
+    # more movers than are named: the rest are counted
+    inp.previous_field = {"A": 0.3, "B": 0.1, "C": 0.2, "D": 0.2, "E": 0.2}
+    first = b.what_changed(inp)[0]
+    assert first.endswith("; and 1 more in the movers section.") and "A +30.0 pts" in first
+    # no forecast at all: no movers bullet and no "first brief" bullet, the rest stays
+    inp.field, inp.previous_date = [], None
+    assert [c.split(" ")[0] for c in b.what_changed(inp)] == ["Model", "Rules", "7"]
+    assert b.nothing_changed(inp) == ("No earlier brief to compare against yet; changes start "
+                                      "next week.")
+
+
+def test_run_label_and_data_as_of():
+    assert b.run_label({}) == "local build"
+    assert b.run_label({"GITHUB_RUN_NUMBER": "41"}) == "GitHub Actions run #41"
+    assert b.run_label({"GITHUB_RUN_NUMBER": "41", "GITHUB_RUN_ID": "7"}) == \
+        "GitHub Actions run #41, id 7"
+    assert b.run_label({"GITHUB_RUN_ID": "7"}) == "GitHub Actions run id 7"
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    assert b.data_as_of(inp) == "2026-11-16"
+    inp.generated_at = datetime(2026, 11, 16, 9, 30, tzinfo=timezone(timedelta(hours=-5)))
+    assert b.data_as_of(inp) == "2026-11-16 14:30 UTC"           # always printed in UTC
+    inp.generated_at = datetime(2026, 11, 16, 9, 30)                # naive = already UTC
+    assert b.data_as_of(inp) == "2026-11-16 09:30 UTC"
+    # a real run (no pretend today) stamps the clock time
+    assert b.load_inputs(Path("/nonexistent"), env={}).generated_at is not None
+    assert b.matrix_density([]) == (0, 0) and b.covered_share([]) is None
+
+
+def test_trust_header_in_a_period_without_paper_shows_the_badge(tmp_path):
+    """The 11-30 period has no Melee event (the October event is the old period's), so
+    the paper line says so and carries the paper-dark badge; the same data under the
+    05-18 rules counts the October event and shows no badge, because the forecast then
+    has a (stale) paper week. ``modern_swiss_known`` is the matrix's definition of a
+    usable match, so the 181 matches all count."""
+    _paper_dark(tmp_path, DARK_TODAY, "mtgo_recent(2)")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, env={},
+                      config_dir=_rules(tmp_path / "rules", "2026-05-18", "2026-11-30"))
+    assert inp.period == "2026-11-30" and b.paper_dark(inp)
+    assert (inp.period_paper_events, inp.period_paper_lists, inp.period_known_matches,
+            inp.period_last_paper) == (0, 0, 0, None)
+    assert (inp.mtgo_events_period, inp.mtgo_lists_period) == (1, 32)
+    assert ("- Paper data this period: no Melee events this period yet. "
+            f"**{b.PAPER_DARK_BADGE}.**" in _top(text))
+    assert "- Matchup matrix: no matchup matrix this period yet." in _top(text)
+    assert set(b.read_marker(text)) == {"target_week", "generated", "model", "period", "field"}
+
+    text, inp = b.run(tmp_path, today=DARK_TODAY, env={},
+                      config_dir=_rules(tmp_path / "rules-old", "2026-05-18"))
+    assert inp.period == "2026-05-18" and not b.paper_dark(inp)
+    assert (inp.period_paper_events, inp.period_paper_lists, inp.period_known_matches,
+            inp.period_last_paper) == (1, 181, 181, "2026-10-17")
+    assert ("- Paper data this period: 1 Melee event, 181 usable lists, 181 Modern Swiss "
+            "matches with both decks known; last paper event 2026-10-17." in _top(text))
+    assert b.PAPER_DARK_BADGE not in text
+    # the period's matrix: one pair (A vs B) with 181 matches, no position table yet
+    assert b.matrix_density(inp.matchups_now) == (1, 1)
+    assert "- Matchup matrix: 1 of 1 archetype pair has 30+ matches." in _top(text)
+
+
+def test_trust_header_without_tables_or_period(tmp_path):
+    gold_root(tmp_path).mkdir(parents=True)
+    text, inp = b.run(tmp_path, today=TODAY, config_dir=tmp_path / "no-rules", env={})
+    top = _top(text)
+    assert "- Rules period: none yet — no classified paper lists to pool." in top
+    assert "- Paper data on record: no Melee events on record yet." in top
+    assert "- MTGO data: 0 events with 0 lists this week; 0 events with 0 lists on record." in top
+    assert "- Matchup matrix: no matchup matrix on record yet." in top
+    assert b.nothing_changed(inp) in top

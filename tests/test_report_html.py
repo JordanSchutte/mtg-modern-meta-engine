@@ -2,8 +2,9 @@
 (forecast field, track record, position, swings, data notes) and the matchup heatmap."""
 
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
+from pathlib import Path
 
 from test_brief import (
     DARK_TODAY,
@@ -82,7 +83,22 @@ def _parse(html: str) -> _Tables:
     return p
 
 
-def test_report_renders_the_fixture_with_three_tables_and_nothing_external(tmp_path):
+ALLOWED = "https://github.com/JordanSchutte/mtg-modern-meta-engine"   # the one prefix (#69)
+URL = re.compile(r"https?://[^\s\"'<>)]+")
+FOOTER_LINKS = [rh.FEEDBACK_URL, rh.REPO_URL, rh.DESIGN_RECORD_URL]
+
+
+def _inline_only(html: str, page: _Tables | None = None) -> None:
+    """The inline rule, as a test: nothing is fetched from anywhere, no script, and the
+    only URLs on the page are the footer's three links to the repository (#69) — every
+    `http(s)://` must start with the allowed prefix, and every src/href is one of them."""
+    assert all(u.startswith(ALLOWED) for u in URL.findall(html)), URL.findall(html)
+    assert "<script" not in html
+    page = page or _parse(html)
+    assert page.external == FOOTER_LINKS and page.scripts == 0
+
+
+def test_report_renders_the_fixture_with_three_tables_and_only_the_repo_links(tmp_path):
     _synthetic(tmp_path, TODAY, a_share=0.6)
     text, inp = b.run(tmp_path, today=TODAY)
     # a low-coverage deck, to check it is greyed and not dropped
@@ -92,10 +108,8 @@ def test_report_renders_the_fixture_with_three_tables_and_nothing_external(tmp_p
 
     assert html.startswith("<!DOCTYPE html>")
     assert "<title>Modern meta brief — week of 2026-11-16" in html
-    # the inline rule, as a test: nothing is fetched from anywhere
-    assert not re.search(r"https?://", html)
     page = _parse(html)
-    assert page.external == [] and page.scripts == 0
+    _inline_only(html, page)
 
     tables = {t["name"]: t for t in page.tables}
     assert set(tables) == {"Forecast field", "Position", "Matchup swings", "Paper events this week"}
@@ -166,7 +180,7 @@ def test_report_without_any_tables_still_renders(tmp_path):
     assert page.tables == []
     assert "No position table yet." in html and "No matchup matrix available." in html
     assert "<dt>Model</dt><dd><code>none</code></dd>" in html
-    assert not re.search(r"https?://", html)
+    _inline_only(html, page)
 
 
 def test_write_puts_the_html_beside_the_markdown_and_the_tools_find_it(tmp_path):
@@ -199,6 +213,112 @@ def test_write_puts_the_html_beside_the_markdown_and_the_tools_find_it(tmp_path)
     assert "report:" not in ls.report({"gold": snap}, {"gold": snap}, "x", "x")  # as before
 
 
+# -- the trust header and "what changed" (#67) --------------------------------------
+
+def _before_section_one(html: str) -> str:
+    return html.split("<main>")[1].split("<h2>1. ")[0]
+
+
+def test_trust_header_renders_the_fixture_counts_and_what_changed_leads(tmp_path):
+    """The strip under the title carries the brief's trust lines (same helper, same
+    numbers: 2 events, 4 lists, 50 known matches, 1 of 1 pair dense, 100% covered),
+    then "What changed" is the first h2, before section 1; no badge while the period has
+    paper. The page's own period paragraph is gone (the strip names the period)."""
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY, env={})
+    html = rh.render(inp, inp.position, inp.field)
+    page = _parse(html)
+    _inline_only(html, page)
+    top = _before_section_one(html)
+    assert top.index("<h1>") < top.index('<ul class="trust"') \
+        < top.index("<h2>What changed since last week</h2>")
+    assert '<li class="as_of"><b>Data as of:</b> 2026-11-16 (local build); refreshes twice a ' \
+        "day.</li>" in top
+    assert ("<li class=\"period\"><b>Rules period:</b> 2026-05-18 — the rules deciding each list's "
+            "archetype.</li>") in top
+    assert ('<li class="paper"><b>Paper data this period:</b> 2 Melee events, 4 usable lists, '
+            "50 Modern Swiss matches with both decks known; last paper event 2026-11-13.</li>"
+            ) in top
+    assert ('<li class="mtgo"><b>MTGO data:</b> 1 event with 32 lists this week; 1 event with '
+            "32 lists this period.</li>") in top
+    assert ('<li class="matrix"><b>Matchup matrix:</b> 1 of 1 archetype pair has 30+ matches; '
+            "decks with 90%+ coverage hold 100% of the forecast field.</li>") in top
+    assert 'class="badge"' not in html and b.PAPER_DARK_BADGE not in top   # the glossary defines it
+    # the same facts as the markdown, label for label
+    for _key, label, line in b.trust_lines(inp):
+        assert f"- {label}: {line}" in text and f"<b>{label}:</b> {rh._t(line)}" in html
+    # first brief: the two bullets the markdown has, as a list
+    changed = top.split("<h2>What changed since last week</h2>")[1]
+    assert changed.count("<li>") == 2
+    assert "<li>No earlier brief to compare against yet; movers start next week.</li>" in changed
+    assert "<li>1 new MTGO top-8 bracket match joined the matrix this week" in changed
+    assert "<p>" not in changed.split("</section>")[0]
+    # tables and sections after it are what they were
+    assert {t["name"] for t in page.tables} == {"Forecast field", "Position", "Matchup swings",
+                                                "Paper events this week"}
+    assert html.count('class="fill"') == 6
+    assert "<dt>Rules period</dt><dd>2026-05-18</dd>" in html         # the footer still names it
+
+    # the following week: movers lead, the run stamp from the Actions env, code spans
+    # in a model-flip bullet become <code>
+    b.write(text, inp.target_week, tmp_path)
+    next_monday = TODAY + timedelta(days=7)
+    _synthetic(tmp_path, next_monday, a_share=0.75)
+    text2, inp2 = b.run(tmp_path, today=next_monday,
+                        generated_at=datetime(2026, 11, 23, 14, 5, tzinfo=UTC),
+                        env={"GITHUB_RUN_NUMBER": "412"})
+    inp2.previous_model = "paper_last"                                 # pretend a flip
+    html2 = rh.render(inp2, inp2.position, inp2.field)
+    _parse(html2)
+    top2 = _before_section_one(html2)
+    assert "<b>Data as of:</b> 2026-11-23 14:05 UTC (GitHub Actions run #412); refreshes" in top2
+    changed2 = top2.split("<h2>What changed since last week</h2>")[1]
+    assert changed2.index("<li>Movers since the brief for the week of 2026-11-16") \
+        < changed2.index("<li>Model changed: <code>paper_last</code> → <code>blend(0.5,1,1)</code>")
+    assert "A +15.0 pts (now 75.0%); B -15.0 pts (now 25.0%)" in changed2
+    assert changed2.count("<li>") == 3                                 # + the MTGO match
+
+
+def test_paper_dark_badge_is_on_the_page_only_when_the_period_has_no_paper(tmp_path):
+    _paper_dark(tmp_path, DARK_TODAY, "mtgo_recent(2)")
+    rules = _rules(tmp_path / "rules", "2026-05-18", "2026-11-30")
+    text, inp = b.run(tmp_path, today=DARK_TODAY, config_dir=rules, env={})
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)
+    top = _before_section_one(html)
+    assert ('<li class="paper"><b>Paper data this period:</b> no Melee events this period yet.'
+            f'<span class="badge">{b.PAPER_DARK_BADGE}</span></li>') in top
+    assert html.count('class="badge"') == 1 and "--badge:" in html   # styled in both modes
+    assert f"**{b.PAPER_DARK_BADGE}.**" in text                       # the markdown's version
+    # one sentence, no list, when there is nothing to compare against
+    changed = top.split("<h2>What changed since last week</h2>")[1].split("</section>")[0]
+    assert changed.strip() == "<p>No earlier brief to compare against yet; changes start next "\
+        "week.</p>"
+    # the same data under the old rules: paper (stale) exists, so no badge
+    text, inp = b.run(tmp_path, today=DARK_TODAY, env={},
+                      config_dir=_rules(tmp_path / "rules-old", "2026-05-18"))
+    html = rh.render(inp, inp.position, inp.field)
+    assert 'class="badge"' not in html and "1 Melee event, 181 usable lists" in html
+
+
+def test_what_changed_is_one_sentence_when_nothing_moved():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        model="blend(0.5,1,1)", period="2026-05-18",
+                        field=[{"archetype": "A", "share": 0.6}], previous_date=date(2026, 11, 9),
+                        previous_field={"A": 0.6}, previous_model="blend(0.5,1,1)",
+                        previous_period="2026-05-18")
+    html = rh.render(inp, [], inp.field)
+    _parse(html)
+    top = _before_section_one(html)
+    assert f"<p>{b.nothing_changed(inp)}</p>" in top and "<li>" not in top.split('</ul>')[-1]
+    assert "Nothing moved since the brief for the week of 2026-11-09" in top
+    # a period change alone makes it a list again
+    inp.previous_period = "2026-05-11"
+    top = _before_section_one(rh.render(inp, [], inp.field))
+    assert "<li>Rules period changed: 2026-05-11 → 2026-05-18;" in top
+    assert "Nothing moved" not in top
+
+
 # -- the track record ---------------------------------------------------------------
 
 def _section(html: str, n: int) -> str:
@@ -211,7 +331,7 @@ def test_track_record_section_renders_the_scores_table_like_the_brief(tmp_path):
     text, inp = b.run(tmp_path, today=TODAY)
     html = rh.render(inp, inp.position, inp.field)
     page = _parse(html)                                   # every tag balances
-    assert page.external == [] and page.scripts == 0 and not re.search(r"https?://", html)
+    _inline_only(html, page)
     tables = {t["name"]: t for t in page.tables}
     assert tables["Track record"]["rows"] == 2
     assert tables["Track record"]["head"] == ["Target week", "Model", "Paper lists",
@@ -345,8 +465,7 @@ def test_heatmap_from_the_fixture_has_two_by_two_cells_with_the_matrix_numbers(t
     assert "pulled toward 50% by ten imaginary even matches" in html
     assert "≤32.5%" in html and "47.5%–52.5%" in html and "≥67.5%" in html
     assert 'id="nodata-hatch"' in html and "no data (under 20 matches" in html
-    # still nothing external, no script
-    assert not re.search(r"https?://", html) and "<script" not in html
+    _inline_only(html)                                    # still nothing external, no script
 
 
 def _pair(a, o, n, wins, mtgo=0):
@@ -409,3 +528,113 @@ def test_heatmap_shows_the_top_twelve_by_forecast_share_and_hatches_thin_cells()
     assert cells[5][1] == "Deck 12 vs Deck 13: no matches recorded this period"
     assert cells[5][0] == "nodata" and ">–</text>" in cells[5][2] and ">0</text>" in cells[5][2]
     assert rh.matrix_order([], []) == []
+
+
+# -- method, glossary, footer links and the feedback template (#69) -----------------
+
+GLOSSARY_TERMS = ["log-loss", "tvd", "shrunk win rate", "coverage", "half-life",
+                  "saturation share", "paper-dark", "imputed"]   # what the issue lists
+
+
+def _tail(html: str) -> str:
+    return html.split("<h2>7. Data notes</h2>")[1]
+
+
+def test_method_has_six_paragraphs_from_the_brief_helpers_and_sits_before_the_glossary(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    _parse(html)
+    tail = _tail(html)
+    assert tail.index('<h2 id="method">Method</h2>') \
+        < tail.index('<h2 id="glossary">Glossary</h2>') < tail.index("<footer>")
+    method = tail.split('<section class="method">')[1].split("</section>")[0]
+    assert method.count("<p>") == 6
+    for lead in ("Where the data comes from", "How decks are named", "How the matchup matrix is "
+                 "built", "How the forecast is chosen", "How positioning and saturation are "
+                 "computed", "What the track record shows"):
+        assert f"<strong>{lead}.</strong>" in method
+    # the shared sentences, from the helpers (and therefore in the markdown too)
+    for sentence in (b.position_explainer(), b.SATURATION_NOTE, b.TRACK_RECORD_EMPTY,
+                     b.SHRINKAGE, b._backtest_sentence(inp)):
+        assert sentence in text and rh._t(sentence) in method, sentence
+    assert b.track_record_explainer() in method          # the markdown prints it once scored
+    assert "<code>blend(0.5,1,1)</code> — 50% paper" in method
+    assert "MTGO lists never count toward meta share" in method
+    assert "within 7 days" in method and "at least 150 lists" in method
+    assert "refreshes twice a day" in method and "the rules deciding each list" in method
+    # the shrinkage sentence is one constant, used by the explainer and the method alike
+    assert b.SHRINKAGE in b.position_explainer()
+    assert "<em>shrunk</em>" in method and "*shrunk*" not in html
+
+
+def test_method_without_a_forecast_or_scores_says_so(tmp_path):
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    html = rh.render(inp, [], [])
+    _parse(html)
+    method = _tail(html).split('<section class="method">')[1].split("</section>")[0]
+    assert method.count("<p>") == 6
+    assert "no model (no forecast yet)" in method and "<code>" not in method.split("</p>")[3]
+    assert rh._t(b.TRACK_RECORD_EMPTY) in method
+    # with scores, the record sentence joins the sixth paragraph
+    inp.scores = SCORES
+    method = _tail(rh.render(inp, [], [])).split('<section class="method">')[1]
+    assert rh._t(b.track_record_sentence(b.track_record(SCORES))) in method
+    assert b.TRACK_RECORD_EMPTY not in method
+
+
+def test_glossary_defines_every_term_in_one_sentence_each():
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9))
+    html = rh.render(inp, [], [])
+    _parse(html)
+    dl = _tail(html).split('<dl class="glossary">')[1].split("</dl>")[0]
+    terms = re.findall(r"<dt>(.*?)</dt>", dl)
+    defs = re.findall(r"<dd>(.*?)</dd>", dl)
+    assert len(terms) == len(defs) == len(rh.glossary()) >= len(GLOSSARY_TERMS)
+    lowered = [t.lower() for t in terms]
+    for want in GLOSSARY_TERMS:
+        assert any(want in t for t in lowered), want
+    for term, text in zip(terms, defs, strict=True):
+        assert text.strip().endswith("."), term
+        assert len(text) < 320, term                       # one sentence, not a paragraph
+    # the brief's own words where it has them
+    assert rh._t(b.SATURATION_NOTE) in dl and "&gt; 100%" in dl
+    assert "pulled toward 50% by ten imaginary even matches" in dl
+    assert "0 = every share exactly right, 1 = nothing right" in dl
+    assert b.PAPER_DARK_BADGE in dl and 'class="badge"' not in dl
+    assert "under 90%" in dl and "within 7 days" in dl
+
+
+def test_footer_links_are_exactly_the_three_repo_urls_and_the_data_credit(tmp_path):
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    html = rh.render(inp, inp.position, inp.field)
+    page = _parse(html)
+    _inline_only(html, page)
+    footer = html.split("<footer>")[1].split("</footer>")[0]
+    hrefs = re.findall(r'<a href="([^"]*)"', footer)
+    assert hrefs == FOOTER_LINKS == [
+        ALLOWED + "/issues/new?template=feedback.yml", ALLOWED,
+        ALLOWED + "/blob/main/docs/architecture.md"]
+    assert re.findall(r'<a href="[^"]*"', html) == re.findall(r'<a href="[^"]*"', footer)
+    assert ">Feedback</a>" in footer and ">Method and code</a>" in footer \
+        and ">Design record</a>" in footer
+    assert "Paper data from Melee.gg" in footer and "online data from mtgo.com" in footer
+    assert "<dt>Rules period</dt><dd>2026-05-18</dd>" in footer   # the run facts stayed
+    # the markdown brief did not change: no links, no method, no glossary
+    assert "http" not in text and "Glossary" not in text and "## Method" not in text
+
+
+def test_feedback_issue_template_is_valid_yaml_with_the_three_fields():
+    import yaml
+    path = Path(__file__).resolve().parents[1] / ".github" / "ISSUE_TEMPLATE" / "feedback.yml"
+    form = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert form["name"] and form["title"] == "Feedback: " and form["labels"] == ["feedback"]
+    fields = [f for f in form["body"] if f["type"] != "markdown"]
+    assert [(f["id"], f["type"]) for f in fields] == [
+        ("where", "input"), ("expected", "textarea"), ("saw", "textarea"), ("more", "textarea")]
+    assert [f["validations"]["required"] for f in fields] == [True, True, True, False]
+    for f in fields:
+        assert f["attributes"]["label"].endswith("?")
+    # the page's feedback link opens this very template
+    assert rh.FEEDBACK_URL.endswith("?template=" + path.name)

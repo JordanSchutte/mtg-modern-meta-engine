@@ -451,6 +451,40 @@ bands plus the hatched and mirror swatches, and the brief's shrinkage sentence.
 The grid is a fixed-size SVG inside the page's horizontal-scroll wrapper, so on
 a phone it scrolls rather than shrinking to unreadable.
 
+**Trust header (#67).** Roadmap item 5, "make trust visible": before any
+number, both outputs say how fresh and how dense the data behind it is. The
+markdown opens with a short *Data behind this brief* list after the period
+line; the page renders the same lines as one compact strip under the title
+(`ul.trust`). Five lines, from one pure helper, `brief.trust_lines`: *Data as
+of* — the build's UTC clock time (`BriefInputs.generated_at`, stamped only on a
+real run; a replayed `--today` brief prints the date alone) and the run that
+built it (`run_label`: `GITHUB_RUN_NUMBER`/`GITHUB_RUN_ID` from the environment,
+else "local build"), plus "refreshes twice a day" (the Melee watcher's cron);
+*Rules period* with a six-word gloss; *Paper data this period* — Melee events
+whose start is on or after the period's first day, their usable lists, their
+Modern Swiss matches with both decks known (silver's `modern_swiss_known`, the
+only matches that feed the matrix) and the date of the last event with lists
+(`load_period_counts`, DuckDB over silver `events`/`decklists`, guarded like
+the other loaders; without a dated period it counts everything, as
+`period_series` filters nothing then); *MTGO data* — complete events and lists
+this week and in the period; *Matchup matrix* — unordered archetype pairs with
+≥ 30 matches (`DENSE_MATCHES` = the swing floor) over pairs with any, from
+`matchups_now` (`matrix_density`), and the share of the forecast field held by
+decks with ≥ 90% coverage (`covered_share` over the position table), so "thin"
+is visible without reading the heatmap. When the forecast has no paper week in
+the period (`paper_dark`, state (a) of `paper_status_sentence`) the paper line
+carries "Paper dark — MTGO only": bold in the markdown, a badge on the page
+(the styling is page-only; the fact is shared). Next comes *What changed since
+last week* as the first content block (`what_changed`): the movers against the
+previous brief (the first four by size, then "and N more"), a model change and
+a rules-period change against the previous brief's marker (`previous_marker`
+now hands `load_inputs` the whole payload — `previous_model`,
+`previous_period` — the marker JSON itself is unchanged), and this week's new
+MTGO bracket matches; empty bullets are omitted and `nothing_changed` is the
+one sentence when the list is empty. Movers' ties are broken by name so the
+bullet is deterministic. The page's separate rules-period paragraph was folded
+into the strip; the footer still names the period.
+
 **Track record on the page (#46).** Section 2 of the page is the brief's
 section 2 rendered from the same `BriefInputs.scores` rows: the record sentence
 (`brief.track_record_sentence(track_record(scores))`), the log-loss / TVD /
@@ -462,6 +496,33 @@ rather than retyping them — the markdown output did not change. Section number
 follow the brief's order: 1 forecast field, 2 track record, 3 movers, 4
 position; the heatmap, which only the page has, is 5, and matrix changes and
 data notes are 6 and 7 (the brief's 5 and 6).
+
+**Method, glossary, feedback (#69).** Roadmap item 5 again ("should I trust
+this", "dogfood and iterate"): the bottom of the page is for a reader who
+wants to know how it was made and how to say it is wrong. *Method* is six
+short paragraphs in the brief's voice — sources (Melee pairings and lists for
+paper, MTGO published lists and top-8 brackets for online; MTGO never counts
+toward meta share), deck naming by signature rules per rules period, the
+matrix (shrunk win rates, mirrors at 50%, same-player imputation within 7
+days), the forecast (candidates, backtest on weeks with ≥ 150 lists,
+log-loss, period-aware field), positioning and saturation, and what the track
+record shows — assembled from the brief's own helpers (`describe_model`, the
+backtest sentence, `position_explainer`, `SATURATION_NOTE`,
+`track_record_explainer`, `track_record_sentence`, `TRACK_RECORD_EMPTY`) so no
+shared sentence is retyped; the one shrinkage sentence was lifted out of
+`position_explainer` into `brief.SHRINKAGE` (the markdown output is
+unchanged). *Glossary* is a `<dl>` of every statistical term on the page, one
+sentence each in the brief's words: log-loss, TVD, shrunk win rate, expected
+win rate, coverage, half-life, saturation share, naive, rules period,
+paper-dark, imputed. The footer adds the data credit (Melee.gg, mtgo.com) and
+the page's only three links out, all to the repository: *Feedback* opens a
+GitHub issue form (`.github/ISSUE_TEMPLATE/feedback.yml`: which deck or
+section, what you expected, what you saw, anything else; label `feedback`,
+title prefix "Feedback: "), *Method and code* the repository, *Design record*
+this file. The inline rule stands otherwise — no scripts, fonts, images or
+tracking — and the test that forbade any `http(s)://` is now an allow-list of
+exactly the repository URL prefix, with the three hrefs asserted verbatim. A
+`feedback` issue is read by the weekly planner the way an `idea` issue is.
 
 ## Local refresh for the MCP server
 

@@ -1,0 +1,42 @@
+# The "Feedback" link at the bottom of the weekly page (gold/report_html.py, #69)
+# opens this form. It is for players, not programmers: three short boxes, no
+# jargon. The label `feedback` exists in the repo; the weekly planner reads
+# these issues the way it reads `idea` issues.
+name: Feedback on the weekly page
+description: Something on the Modern meta brief looked wrong, confusing or missing. A sentence per box is plenty.
+title: "Feedback: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks — this goes straight onto the backlog and gets read. You do not need to know how the page is built; say what you were looking at and what seemed off.
+  - type: input
+    id: where
+    attributes:
+      label: Which deck or section?
+      description: The deck's name, or the part of the page (forecast field, track record, movers, position, matchups, data notes, method, glossary), and the week if it is not this week's page.
+      placeholder: "e.g. Position table, Boros Energy, week of 2026-12-14"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What you thought the page would say or show.
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What did you see?
+      description: What it actually said or showed. A screenshot pasted here is great.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Optional — what you would want instead, where you were reading (phone or desktop), anything that helps.
+    validations:
+      required: false

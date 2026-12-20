@@ -35,6 +35,17 @@ scale around a neutral grey 50%, in 5-point bands. Every cell prints its rate
 and match count; cells under ``MATRIX_MIN_MATCHES`` are hatched so "no data"
 never looks like "even"; the diagonal (mirrors) is neutral. Each cell carries a
 ``<title>`` with the raw record and the paper / MTGO split.
+
+The bottom of the page (#69) is for a reader who wants to know whether to
+trust it: *Method* — six short paragraphs in the brief's voice (sources, deck
+naming, the matrix, the forecast, positioning, the track record), built from
+the brief's own explainer helpers so the wording cannot drift from the
+markdown — then a *Glossary* of every statistical term the page uses, one
+sentence each, and the footer. The footer carries the data credit and the
+page's only three links out, all to the repository on GitHub (``REPO_URL``):
+feedback (an issue form, ``.github/ISSUE_TEMPLATE/feedback.yml``), the code,
+and the design record. Nothing else external, no scripts, no tracking; the
+tests allow exactly that one URL prefix.
 """
 
 from __future__ import annotations
@@ -45,7 +56,12 @@ from html import escape
 
 from mtgmeta.gold import brief as b
 from mtgmeta.gold.brief import BriefInputs
+from mtgmeta.gold.forecast import MIN_PAPER_LISTS
+from mtgmeta.silver.impute import DEFAULT_WINDOW_DAYS
 
+REPO_URL = "https://github.com/JordanSchutte/mtg-modern-meta-engine"   # the only host linked
+FEEDBACK_URL = f"{REPO_URL}/issues/new?template=feedback.yml"
+DESIGN_RECORD_URL = f"{REPO_URL}/blob/main/docs/architecture.md"
 TOP_FIELD = 12           # same cut as the markdown brief's forecast table
 TOP_SWINGS = 10
 MATRIX_TOP = 12          # archetypes on each axis of the heatmap (the matrix() tool's default)
@@ -132,6 +148,13 @@ footer dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1
             margin: .5rem 0 0; }
 footer dt { font-weight: 600; }
 footer dd { margin: 0; }
+footer ul.links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .75rem 0 .5rem;
+                  padding: 0; list-style: none; }
+footer a { color: var(--bar); }
+section.method p { max-width: 42rem; }
+dl.glossary { margin: .5rem 0 0; }
+dl.glossary dt { font-weight: 600; margin-top: .6rem; }
+dl.glossary dd { margin: .1rem 0 0; max-width: 42rem; }
 svg.heat { display: block; font-family: inherit; }
 svg.heat text { fill: var(--text); font-size: 12px; }
 svg.heat text.n { font-size: 10px; opacity: .8; }
@@ -560,13 +583,136 @@ def _past_weeks(inp: BriefInputs, weeks: list[date] | None) -> list[str]:
 
 
 def _footer(inp: BriefInputs) -> str:
+    """The run's facts, the data credit, and the page's only three links out (#69)."""
+    links = [("Feedback", FEEDBACK_URL, "opens a short form on GitHub; no account needed to read "
+                                       "it, one to send it"),
+             ("Method and code", REPO_URL, "the repository"),
+             ("Design record", DESIGN_RECORD_URL, "docs/architecture.md")]
+    nav = "".join(f'<li><a href="{escape(url, quote=True)}" title="{escape(tip, quote=True)}">'
+                  f"{escape(label)}</a></li>" for label, url, tip in links)
     return ("<footer><dl>"
             f"<dt>Generated</dt><dd>{inp.today.isoformat()}</dd>"
             f"<dt>Target week</dt><dd>{inp.target_week.isoformat()}</dd>"
             f"<dt>Model</dt><dd><code>{escape(str(inp.model or 'none'))}</code></dd>"
             f"<dt>Rules period</dt><dd>{escape(inp.period or 'none')}</dd>"
-            "</dl><p>Built from the gold tables by <code>scripts/build_brief.py</code>; the same "
-            "numbers as <code>brief.md</code>.</p></footer>")
+            "</dl>"
+            f'<ul class="links" aria-label="Links">{nav}</ul>'
+            "<p>Paper data from Melee.gg (published decklists and Swiss pairings), online data "
+            "from mtgo.com (published decklists and top-8 brackets); the decks, the rules and "
+            "the mistakes are ours. Built from the gold tables by "
+            "<code>scripts/build_brief.py</code>; the same numbers as <code>brief.md</code>."
+            "</p></footer>")
+
+
+# -- method and glossary (#69) ------------------------------------------------------
+
+def _method(inp: BriefInputs) -> list[str]:
+    """Six short paragraphs on how the page is made, in the brief's voice. Every sentence
+    the markdown brief already has comes from its helper (``describe_model``,
+    ``_backtest_sentence``, ``SHRINKAGE``, ``position_explainer``, ``SATURATION_NOTE``,
+    ``track_record_explainer``, ``track_record_sentence``), never retyped."""
+    model = (f"This week's model is <code>{escape(str(inp.model))}</code> — "
+             f"{_t(b.describe_model(inp.model))}. {_t(b._backtest_sentence(inp))}"
+             if inp.model else
+             "No forecast has been built yet, so no model is named above "
+             f"({_t(b.describe_model(None))}).")
+    record = (f" {_t(b.track_record_sentence(b.track_record(inp.scores)))}" if inp.scores
+              else f" {_t(b.TRACK_RECORD_EMPTY)}")
+    paragraphs = [
+        # 1. sources
+        "<strong>Where the data comes from.</strong> Paper is Melee.gg: every published "
+        "decklist and every Swiss pairing of the Modern events the watcher finds, which it "
+        f"{_t(b.REFRESH_NOTE)}. Online is mtgo.com: the lists it publishes for Challenges, "
+        "Preliminaries and Leagues, and the top-8 bracket of each Challenge. MTGO lists never "
+        "count toward meta share — a top 8 is not the field — only toward win rates, and only "
+        "paper defines what the field looks like.",
+        # 2. naming
+        "<strong>How decks are named.</strong> By hand-written rules, not by clustering: one "
+        f"rules file per <em>rules period</em> ({_t(b.PERIOD_GLOSS)}) names each archetype's "
+        "signature cards — the engine, not the whole list — a decklist is scored by how many of "
+        "those it holds, and the rule with the most hits wins. A ban announcement starts a new "
+        "period with its own file; the old file keeps naming the old events, so history never "
+        "silently changes, and the matchups and positioning on this page count only the current "
+        "period's matches. A list no rule fits stays <em>Unclassified</em>.",
+        # 3. matrix
+        "<strong>How the matchup matrix is built.</strong> One row per pair of archetypes per "
+        "rules period, from paper Swiss matches with both decks known plus the MTGO bracket "
+        f"matches; a draw counts half a win. {_t(b.SHRINKAGE)} A mirror is 50% by definition. "
+        "Melee lets a player reuse an exact 75 at the next event, so an unpublished list is "
+        "filled in from the same player's published list at another event within "
+        f"{DEFAULT_WINDOW_DAYS} days (an <em>imputed</em> list); those matches count like any "
+        "other, and every matchup row says how many of its matches used one.",
+        # 4. forecast
+        "<strong>How the forecast is chosen.</strong> Two weekly series feed it: paper lists by "
+        "event week and MTGO lists by publish week (online players move first). A fixed set of "
+        "candidate models — last paper week unchanged, paper weighted toward recent weeks, "
+        "recent MTGO lists plain or weighted by finish, blends of the two, and paper nudged by "
+        "where MTGO is heading — is backtested on every past paper week with at least "
+        f"{MIN_PAPER_LISTS} lists, each model seeing only the weeks before it, and the best "
+        "mean log-loss picks the model; nothing is hand-picked. Only weeks from the current "
+        f"rules period feed the field, so a banned deck does not linger. {model}",
+        # 5. positioning
+        "<strong>How positioning and saturation are computed.</strong> "
+        f"{_t(b.position_explainer())} {_t(b.SATURATION_NOTE)} On this page the low-coverage "
+        "rows are greyed rather than left "
+        f"out. A deck is <em>underplayed</em> when its forecast share is under "
+        f"{b.UNDERPLAYED_SHARE:.0%} but its expected win rate is over {b.UNDERPLAYED_WR:.0%}.",
+        # 6. track record
+        "<strong>What the track record shows.</strong> The backtest is in-sample — "
+        "pretend-forecasts for past weeks, made today with the candidates that were chosen on "
+        "those same weeks — so every forecast is also kept on record and scored once its "
+        f"weekend's paper lists land; section 2 is that record. "
+        f"{_t(b.track_record_explainer())}{record}",
+    ]
+    return ['<section class="method">', '<h2 id="method">Method</h2>',
+            *(f"<p>{p}</p>" for p in paragraphs), "</section>"]
+
+
+def glossary() -> list[tuple[str, str]]:
+    """Every statistical term the page uses, one sentence each, in the brief's words."""
+    return [
+        ("Log-loss", "How surprised a forecast was by the lists that actually showed up: lower "
+                     "is better, and 0 would mean it called every list."),
+        ("TVD (total variation distance)", "The share of the field the forecast put on the wrong "
+                                           "decks: 0 = every share exactly right, 1 = nothing "
+                                           "right."),
+        ("Shrunk win rate", "A matchup win rate pulled toward 50% by ten imaginary even matches, "
+                            "so a 3–0 record doesn't read as 100%; the pull fades as real "
+                            "matches accumulate."),
+        ("Expected win rate", "A deck's matchup win rates weighted by the forecast field, a "
+                              "mirror counting 50%: how it should do against the field it will "
+                              "actually meet."),
+        ("Coverage", "How much of the forecast field a deck has a known matchup against; under "
+                     f"{b.MIN_COVERAGE:.0%} its expected win rate rests on too little of the "
+                     "field to rank by."),
+        ("Half-life", "In a model that weights paper toward recent weeks, the age at which a "
+                      "week's weight has halved: with a one-week half-life last week counts 1, "
+                      "the week before ½, the week before that ¼."),
+        ("Saturation share (“Favored up to”)", f"{b.SATURATION_NOTE} “> 100%” means the deck "
+                                               "stays favored at every share."),
+        ("Naive", "The baseline every forecast is scored against: the last paper week known "
+                  "when the forecast was written, carried forward unchanged."),
+        ("Rules period", "The span of events one archetype rules file governs, from a ban "
+                         "announcement to the next; matchups and positioning never pool across "
+                         "periods."),
+        ("Paper-dark", "The current rules period has no paper event with published lists yet, "
+                       "so the forecast is the MTGO field alone; the paper line at the top says "
+                       f"“{b.PAPER_DARK_BADGE}” until paper returns."),
+        ("Imputed", "A match side whose unpublished decklist was filled in from the same "
+                    f"player's published list at another event within {DEFAULT_WINDOW_DAYS} "
+                    "days; every matchup row counts how many of its matches used one."),
+    ]
+
+
+def _glossary() -> list[str]:
+    items = "".join(f"<dt>{escape(term)}</dt><dd>{_t(text)}</dd>" for term, text in glossary())
+    return ['<section class="glossary">', '<h2 id="glossary">Glossary</h2>',
+            f'<dl class="glossary">{items}</dl>', "</section>"]
+
+
+def _about(inp: BriefInputs) -> list[str]:
+    """Method and glossary, the last sections before the footer."""
+    return _method(inp) + _glossary()
 
 
 # -- the page ----------------------------------------------------------------------
@@ -592,4 +738,5 @@ def render(inputs: BriefInputs, position: list[dict], field: list[dict], *,
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             "<meta name=\"color-scheme\" content=\"light dark\">\n"
             f"<title>{escape(title)}</title>\n<style>{CSS}</style>\n</head>\n<body>\n<main>\n"
-            + "\n".join(body) + "\n" + _footer(inputs) + "\n</main>\n</body>\n</html>\n")
+            + "\n".join(body + _about(inputs)) + "\n" + _footer(inputs)
+            + "\n</main>\n</body>\n</html>\n")

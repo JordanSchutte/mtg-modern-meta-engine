@@ -514,6 +514,33 @@ follow the brief's order: 1 forecast field, 2 track record, 3 movers, 4
 position; the heatmap, which only the page has, is 5, and matrix changes and
 data notes are 6 and 7 (the brief's 5 and 6).
 
+**Method, glossary, feedback (#69).** Roadmap item 5 again ("should I trust
+this", "dogfood and iterate"): the bottom of the page is for a reader who
+wants to know how it was made and how to say it is wrong. *Method* is six
+short paragraphs in the brief's voice — sources (Melee pairings and lists for
+paper, MTGO published lists and top-8 brackets for online; MTGO never counts
+toward meta share), deck naming by signature rules per rules period, the
+matrix (shrunk win rates, mirrors at 50%, same-player imputation within 7
+days), the forecast (candidates, backtest on weeks with ≥ 150 lists,
+log-loss, period-aware field), positioning and saturation, and what the track
+record shows — assembled from the brief's own helpers (`describe_model`, the
+backtest sentence, `position_explainer`, `SATURATION_NOTE`,
+`track_record_explainer`, `track_record_sentence`, `TRACK_RECORD_EMPTY`) so no
+shared sentence is retyped; the one shrinkage sentence was lifted out of
+`position_explainer` into `brief.SHRINKAGE` (the markdown output is
+unchanged). *Glossary* is a `<dl>` of every statistical term on the page, one
+sentence each in the brief's words: log-loss, TVD, shrunk win rate, expected
+win rate, coverage, half-life, saturation share, naive, rules period,
+paper-dark, imputed. The footer adds the data credit (Melee.gg, mtgo.com) and
+the page's only three links out, all to the repository: *Feedback* opens a
+GitHub issue form (`.github/ISSUE_TEMPLATE/feedback.yml`: which deck or
+section, what you expected, what you saw, anything else; label `feedback`,
+title prefix "Feedback: "), *Method and code* the repository, *Design record*
+this file. The inline rule stands otherwise — no scripts, fonts, images or
+tracking — and the test that forbade any `http(s)://` is now an allow-list of
+exactly the repository URL prefix, with the three hrefs asserted verbatim. A
+`feedback` issue is read by the weekly planner the way an `idea` issue is.
+
 ## Local refresh for the MCP server
 
 The MCP server reads Parquet under `DATA_ROOT`; a laptop gets those tables by

@@ -114,6 +114,38 @@ def test_position_weights_matrix_by_forecast(tmp_path):
         pa.float64()
 
 
+def test_drivers_decompose_the_edge():
+    """#40: contributions = 100 x share x (shrunk WR - 50%) and sum to the deck's edge.
+    Field A 20% / B 20% / C 60%; A beats B 70%, loses to C 40% (as in the position test,
+    expected WR 48%): +4.0 pts from B, -6.0 from C, together -2.0 = 100 x (0.48 - 0.5).
+    The mirror and an opponent outside the field (D) contribute nothing."""
+    field = [{"archetype": "A", "share": 0.2}, {"archetype": "B", "share": 0.2},
+             {"archetype": "C", "share": 0.6}]
+    def row(a, b, wr, n=50):
+        return {"archetype": a, "opponent": b, "win_rate_shrunk": wr, "matches": n}
+    rows = [row("A", "A", 0.5), row("A", "B", 0.7), row("A", "C", 0.4, 12), row("A", "D", 0.9),
+            row("B", "A", 0.3), row("C", "A", 0.6)]
+    d = fc.drivers(field, rows, "A")
+    assert [(x["opponent"], round(x["points"], 9)) for x in d["positive"]] == [("B", 4.0)]
+    assert [(x["opponent"], round(x["points"], 9)) for x in d["negative"]] == [("C", -6.0)]
+    assert d["negative"][0] == {"opponent": "C", "share": 0.6, "win_rate": 0.4, "matches": 12,
+                                "points": d["negative"][0]["points"]}
+    total = sum(x["points"] for x in d["positive"] + d["negative"])
+    assert abs(total - 100 * (0.48 - 0.5)) < 1e-9
+    # B knows only A (30%): coverage 40% (A + its mirror), expected WR 0.16 / 0.4 = 40%,
+    # and its one contribution -4.0 = 100 x 0.4 x (0.4375 - 0.5)
+    b = fc.drivers(field, rows, "B")
+    assert b["positive"] == [] and [x["opponent"] for x in b["negative"]] == ["A"]
+    assert abs(b["negative"][0]["points"] - 100 * 0.4 * ((0.2 * 0.3 + 0.2 * 0.5) / 0.4 - 0.5)) \
+        < 1e-9
+    # the caller's floor (the page uses 10 matches) and top-n
+    assert fc.drivers(field, rows, "A", min_matches=20)["negative"] == []
+    assert fc.drivers(field, rows, "A", top=0) == {"positive": [], "negative": []}
+    # a deck with no known matchup: empty, not an error
+    assert fc.drivers(field, rows, "Z") == {"positive": [], "negative": []}
+    assert fc.drivers([], rows, "A") == {"positive": [], "negative": []}
+
+
 def test_saturation_one_for_one_switch():
     """The worked example from issue #31: A beats B 60%, loses to C 40%, forecast
     A 20% / B 50% / C 30%. Every point A gains above 20% goes to C, so expected

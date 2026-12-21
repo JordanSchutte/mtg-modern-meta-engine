@@ -396,19 +396,30 @@ def recommend(data_root: Path, min_coverage: float = 0.6, min_matches: int = 100
         select * from position_forecast
         where matchup_coverage >= ? and matches >= ? order by expected_wr desc
     """, [min_coverage, min_matches])
+    field = _rows(con, "select archetype, share from field_forecast") \
+        if _has(con, "field_forecast") else []
+    matchups = []
+    if _has(con, "matchups"):         # the newest period, as the brief positions on
+        matchups = _rows(con, """
+            select archetype, opponent, win_rate_shrunk, matches from matchups
+            where period = (select max(period) from matchups)""")
     con.close()
-    from mtgmeta.gold.forecast import SATURATION_NOTE, format_saturation
+    from mtgmeta.gold.forecast import DRIVERS_NOTE, SATURATION_NOTE, drivers, format_saturation
     for r in rows:
         if "saturation_share" in r:       # None = never saturates, rendered "> 100%"
             r["favored_up_to"] = format_saturation(r["saturation_share"])
     picks = rows[:top]
     underplayed = [r for r in rows if r["forecast_share"] < 0.03][:top]
+    for r in picks + underplayed:     # the same row objects may be in both lists
+        r["drivers"] = drivers(field, matchups, r["archetype"])
     return {"picks": picks, "underplayed_well_positioned": underplayed,
             "filters": {"min_coverage": min_coverage, "min_matches": min_matches},
             "note": "expected_wr is against the forecast field; a 53% deck in a 55% field "
                     "is still a coin flip per match. Check matchup sample sizes with matchup(). "
                     f"{SATURATION_NOTE} (saturation_share is that share, null when the deck "
-                    "stays favored at every share; favored_up_to is the same rendered)."}
+                    "stays favored at every share; favored_up_to is the same rendered.) "
+                    f"{DRIVERS_NOTE} drivers lists each pick's top positive and negative "
+                    "contributions (points = 100 x share x (win_rate - 0.5))."}
 
 
 def brief(data_root: Path) -> dict:

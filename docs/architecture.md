@@ -184,6 +184,25 @@ forecast field: each archetype's expected match win rate against the field it
 will actually meet, with `matchup_coverage` saying how much of that field has
 a known matchup. The MCP tools `forecast()` and `recommend()` read these.
 
+**Position drivers** (`gold/forecast.drivers`,
+[#40](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/40)) say
+*why* a deck is where it is: for each opponent in the forecast field with a
+known matchup, its *contribution* is `points = 100 × share × (shrunk win rate −
+50%)`, in percentage points. Summed over the known opponents they equal
+`100 × matchup_coverage × (expected_wr − 50%)` — an exact decomposition of the
+number already shown, with no new model or parameter; the mirror contributes 0
+and is skipped. The function is pure (field rows, matchups rows of one period,
+deck) and returns the `top` (3) most positive and most negative as
+`{"positive": [...], "negative": [...]}` of `opponent, share, win_rate,
+matches, points`. A match floor is the caller's (`min_matches`, default 0): the
+brief and `recommend()` use none, so the lines add up to the edge shown; the
+page's *Your deck* view floors at `DECK_MIN_MATCHES`, and its "what beats you"
+`cost` is −`points` / 100 (#77 swaps it in). Surfaces: one line per deck under
+the brief's Best-positioned table (after a one-sentence explanation of
+*contribution*), and an additive `drivers` key on each `recommend()` pick and
+underplayed row (matrix of the newest period in `matchups`, as the brief uses).
+Not a table column — nothing is written.
+
 **Saturation share** (`saturation_share`, additive column on
 `position_forecast`; `gold/forecast.saturation`,
 [#31](https://github.com/JordanSchutte/mtg-modern-meta-engine/issues/31)) is

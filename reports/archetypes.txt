@@ -77,41 +77,41 @@ melee: 10367 rows in silver, 10346 usable, 10346 loaded, 10346 classified
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
 rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19534 lists
-rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 1709 lists
-21243 lists classified; 429 unclassified (2.0%)
-   2156  10.1%  Energy  [Boros Energy 1846, Azorius Energy 310]
-   1774   8.4%  Broodscale Combo
-   1654   7.8%  Reanimator  [Esper Goryo's 1010, Grixis Reanimator 504, Esper Reanimator 84, Mono-Black Reanimator 56]
-   1527   7.2%  Izzet Prowess
-   1314   6.2%  Affinity  [Affinity 1284, Classic Affinity 30]
-   1225   5.8%  Eldrazi Tron  [Eldrazi Tron 1139, Emrakul Tron 60, Breach Tron 26]
-    970   4.6%  Azorius Control  [Scepter Control 686, Teferi Control 150, Snapcaster Control 104, Miracles 30]
-    882   4.2%  Blink  [Esper Blink 775, Jeskai Blink 107]
-    831   3.9%  Phoenix  [Rakdos Phoenix 701, Darklight Phoenix 130]
-    773   3.6%  Ruby Storm
-    700   3.3%  Amulet Titan
-    660   3.1%  Dimir Midrange
-    601   2.8%  Living End
-    588   2.8%  Domain Zoo
-    563   2.7%  Devoted Druid
-    544   2.6%  Ponza
+rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 1792 lists
+21326 lists classified; 435 unclassified (2.0%)
+   2175  10.2%  Energy  [Boros Energy 1860, Azorius Energy 315]
+   1774   8.3%  Broodscale Combo
+   1658   7.8%  Reanimator  [Esper Goryo's 1012, Grixis Reanimator 506, Esper Reanimator 84, Mono-Black Reanimator 56]
+   1533   7.2%  Izzet Prowess
+   1319   6.2%  Affinity  [Affinity 1289, Classic Affinity 30]
+   1232   5.8%  Eldrazi Tron  [Eldrazi Tron 1145, Emrakul Tron 61, Breach Tron 26]
+    972   4.6%  Azorius Control  [Scepter Control 688, Teferi Control 150, Snapcaster Control 104, Miracles 30]
+    882   4.1%  Blink  [Esper Blink 775, Jeskai Blink 107]
+    833   3.9%  Phoenix  [Rakdos Phoenix 703, Darklight Phoenix 130]
+    774   3.6%  Ruby Storm
+    703   3.3%  Amulet Titan
+    664   3.1%  Dimir Midrange
+    607   2.8%  Living End
+    589   2.8%  Domain Zoo
+    563   2.6%  Devoted Druid
+    545   2.6%  Ponza
     356   1.7%  Fight Rigging
-    342   1.6%  Grinding Station  [Grinding Station (Emry) 338, Grinding Station (Loki/Oswald) 4]
-    341   1.6%  Hollow One
+    345   1.6%  Grinding Station  [Grinding Station (Emry) 341, Grinding Station (Loki/Oswald) 4]
+    342   1.6%  Hollow One
     333   1.6%  Neobrand
-    297   1.4%  Necro  [Necro 274, Necro (Rite of Consumption) 23]
+    299   1.4%  Necro  [Necro 276, Necro (Rite of Consumption) 23]
     258   1.2%  Green Tron
-    236   1.1%  Tameshi Belcher
-    212   1.0%  Samwise Combo
-    205   1.0%  Esper Midrange
+    238   1.1%  Tameshi Belcher
+    215   1.0%  Samwise Combo
+    206   1.0%  Esper Midrange
     166   0.8%  Burn
-    163   0.8%  Yawgmoth
+    164   0.8%  Yawgmoth
     148   0.7%  Ritual Oculus
-    134   0.6%  Goyf Fling
+    136   0.6%  Goyf Fling
     118   0.6%  Wizards
      85   0.4%  Izzet Murktide
      82   0.4%  Creativity
-     76   0.4%  Ritual Omnath
+     77   0.4%  Ritual Omnath
      75   0.4%  Hammer
      75   0.4%  Eldrazi Aggro
      63   0.3%  Mill
@@ -123,32 +123,32 @@ rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 1709 lists
      36   0.2%  Dredge
      29   0.1%  Nantuko Combo
       2   0.0%  Infect
-mtgo: 21243 rows in silver, 21243 usable, 21243 loaded, 21243 classified
+mtgo: 21326 rows in silver, 21326 usable, 21326 loaded, 21326 classified
 
-429 unclassified lists; most common non-land cards among them:
-    55%  Thoughtseize
-    45%  Fatal Push
-    40%  Orcish Bowmasters
+435 unclassified lists; most common non-land cards among them:
+    54%  Thoughtseize
+    44%  Fatal Push
+    39%  Orcish Bowmasters
     39%  Inquisition of Kozilek
     33%  Pithing Needle
-    32%  Nihil Spellbomb
-    31%  Nethergoyf
+    31%  Nihil Spellbomb
+    30%  Nethergoyf
     29%  Shadowspear
     29%  Kozilek's Command
     29%  Mishra's Bauble
     28%  Emperor of Bones
     26%  Thought-Knot Seer
     22%  Lightning Bolt
-    21%  Wrenn and Six
+    20%  Wrenn and Six
     17%  Green Sun's Zenith
     12%  Malevolent Rumble
     12%  Solitude
+    11%  Icetill Explorer
     10%  Teferi, Time Raveler
-    10%  Icetill Explorer
-    10%  Ragavan, Nimble Pilferer
+     9%  Ragavan, Nimble Pilferer
      9%  Arboreal Grazer
      9%  Leyline Binding
-     8%  The Underworld Cookbook
+     9%  The Underworld Cookbook
      8%  Mox Opal
      8%  Dryad of the Ilysian Grove
 

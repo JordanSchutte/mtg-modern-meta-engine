@@ -402,6 +402,59 @@ def test_saturation_share_in_the_brief_and_the_tools(tmp_path):
     assert "favored_up_to" not in out["picks"][0]
 
 
+def test_driver_lines_in_the_brief_and_recommend(tmp_path):
+    """#40: one line per best-positioned deck naming the matchups behind its edge, with
+    the contribution explained once; recommend() picks carry the same lists."""
+    assert b.driver_line("X", {"positive": [], "negative": []}) is None
+    line = b.driver_line("Creativity", {
+        "positive": [{"opponent": "Broodscale Combo", "share": 0.122, "win_rate": 0.58,
+                      "matches": 212, "points": 1.4},
+                     {"opponent": "Energy", "share": 0.2, "win_rate": 0.53, "matches": 300,
+                      "points": 0.6}],
+        "negative": [{"opponent": "Phoenix", "share": 0.05, "win_rate": 0.4, "matches": 80,
+                      "points": -0.5}]})
+    assert line == ("Creativity: +1.4 pts from Broodscale Combo (12.2% of the field, 58% "
+                    "matchup, 212 matches), +0.6 from Energy (20.0% of the field, 53% "
+                    "matchup, 300 matches); \u22120.5 from Phoenix (5.0% of the field, 40% "
+                    "matchup, 80 matches)")
+    only_neg = b.driver_line("B", {"positive": [], "negative": [
+        {"opponent": "A", "share": 0.6, "win_rate": 0.4, "matches": 50, "points": -6.0}]})
+    assert only_neg.startswith("B: \u22126.0 pts from A (60.0% of the field")
+
+    _synthetic(tmp_path, TODAY, a_share=0.6)
+    text, inp = b.run(tmp_path, today=TODAY)
+    section = text.split("## 4. Best-positioned decks")[1].split("## 5.")[0]
+    ab = next(r for r in inp.matchups_now if r["archetype"] == "A" and r["opponent"] == "B")
+    pts = 100 * 0.4 * (ab["win_rate_shrunk"] - 0.5)
+    assert ab["win_rate_shrunk"] > 0.5 and pts > 0
+    assert f"- A: +{pts:.1f} pts from B (40.0% of the field, " in section
+    assert f"- B: \u2212{100 * 0.6 * (0.5 - (1 - ab['win_rate_shrunk'])):.1f} pts from A" \
+        in section
+    assert "times how far above or below 50% the matchup is" in section
+    assert section.index("| A | 54.0%") < section.index("how many points of the deck's edge") \
+        < section.index("- A: +")
+    assert "<!-- mtgmeta-brief" in text                       # the marker is untouched
+
+    # no matchups (matrix empty): the table renders, no driver block, no crash
+    empty = b.render(b.BriefInputs(today=inp.today, target_week=inp.target_week,
+                                   since=inp.since, field=inp.field, position=inp.position))
+    assert "| A | 54.0%" in empty and "how many points" not in empty
+
+    # recommend(): additive drivers key from the gold matrix of the newest period
+    _write(gold_root(tmp_path) / "matchups.parquet", [
+        {"period": "2026-05-18", "archetype": a, "opponent": o, "win_rate_shrunk": w,
+         "matches": 50} for a, o, w in (("A", "B", 0.58), ("B", "A", 0.42), ("A", "A", 0.5),
+                                        ("B", "B", 0.5))])
+    out = q.recommend(tmp_path, min_coverage=0.9, min_matches=10)
+    picks = {r["archetype"]: r for r in out["picks"]}
+    assert [d["opponent"] for d in picks["A"]["drivers"]["positive"]] == ["B"]
+    assert abs(picks["A"]["drivers"]["positive"][0]["points"] - 100 * 0.4 * 0.08) < 1e-9
+    assert picks["A"]["drivers"]["negative"] == []
+    assert set(picks["A"]["drivers"]["positive"][0]) == {"opponent", "share", "win_rate",
+                                                          "matches", "points"}
+    assert "expected_wr" in picks["A"] and "contribution" in out["note"]
+
+
 SCORES = [   # the forecast_scores.parquet columns, as gold/scoring.py writes them
     {"target_week": "2026-11-02", "generated_at": "2026-10-29T17:00:00Z",
      "model": "blend(0.5,1,1)", "forecast_lists": 210, "log_loss": 3.05, "tvd": 0.14,

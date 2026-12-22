@@ -43,19 +43,19 @@ Field forecast
   archetype                exp WR  cover fcst sh matches  favored to
   Devoted Druid             54.5%    30%    0.4%       3      > 100%
   Yawgmoth                  54.2%    12%    0.8%       3      > 100%
-  Living End                54.0%    54%    5.1%      21        ~33%
   Ritual Omnath             53.6%    27%    0.2%       5        ~32%
-  Dimir Midrange            53.3%    84%    5.9%      32        ~34%
   Affinity                  53.2%    89%    7.6%      46        ~27%
   Ruby Storm                52.8%    76%    4.7%      36        ~23%
   Goyf Fling                52.8%    34%    0.8%       4        ~30%
+  Living End                52.8%    54%    5.1%      22        ~29%
   Amulet Titan              52.6%    84%    5.1%      39        ~30%
   Domain Zoo                52.5%    29%    1.5%       3        ~31%
+  Dimir Midrange            52.5%    84%    5.9%      33        ~31%
   Ritual Oculus             51.6%    17%    0.8%       3        ~26%
-  Necro                     51.4%    18%    2.1%       3        ~30%
   Blink                     50.9%    66%    3.6%      22        ~13%
   Tameshi Belcher           49.8%    35%    1.3%       7         ~0%
-  Neobrand                  49.7%    47%    1.9%       7         ~0%
+  Ponza                     49.5%    34%    2.5%       7         ~0%
+  Eldrazi Tron              49.3%    75%    8.3%      35         ~0%
 
 wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-21.parquet
 

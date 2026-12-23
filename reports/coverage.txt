@@ -40,21 +40,22 @@ wrote 5 tables to data/silver/melee: events=32, matches=37864, decklists=10388, 
 
 MTGO events in bronze
   kind                   events  lists
-  challenge-16               39   1138
-  challenge-32              170   5440
+  challenge-16               40   1162
+  challenge-32              171   5472
   challenge-64              128   4096
   challenge-96               28    896
   last-chance                 8    256
-  league                    194   9116
+  league                    196   9169
   rc-qualifier                2     64
   rc-super-qualifier          4    128
   showcase-challenge          5    160
   showcase-qualifier          2     64
   4 events recorded without lists
   0 lists in 0 events are not usable (main deck under 60 cards)
-  21358 decklist rows, 21358 distinct decklist_id
-  215 lists in 124 events repeat a loginid already on the page (decklist_id suffixed :2, :3, ...)
+  21467 decklist rows, 21467 distinct decklist_id
+  216 lists in 125 events repeat a loginid already on the page (decklist_id suffixed :2, :3, ...)
   day        kind                   lists repeats  mtgo event
+  2026-12-22 league                    28       1  modern-league-2026-12-2211337
   2026-12-18 league                    22       1  modern-league-2026-12-1811337
   2026-12-14 league                    31       1  modern-league-2026-12-1411337
   2026-12-13 league                    21       1  modern-league-2026-12-1311337
@@ -74,10 +75,9 @@ MTGO events in bronze
   2026-11-16 league                    25       1  modern-league-2026-11-1611337
   2026-11-15 league                    27       2  modern-league-2026-11-1511337
   2026-11-11 league                    29       1  modern-league-2026-11-1111337
-  2026-11-10 league                    24       1  modern-league-2026-11-1011161
-  ... and 104 more events
-  2026-05-18 .. 2026-12-21
-wrote 4 tables to data/silver/mtgo: events=584, decklists=21358, decklist_cards=678543, matches=2636
+  ... and 105 more events
+  2026-05-18 .. 2026-12-22
+wrote 4 tables to data/silver/mtgo: events=588, decklists=21467, decklist_cards=681931, matches=2650
 
 Events whose lists never published (as of 2026-12-23; Melee events 3+ days old with no usable lists or under 10% of players; MTGO events fetched empty)
   start           id players lists  name

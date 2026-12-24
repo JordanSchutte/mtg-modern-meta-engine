@@ -6,7 +6,7 @@ _Rules period: **2026-11-30** (`config/archetypes/modern-2026-11-30.yml`) — th
 
 **Data behind this brief**
 
-- Data as of: 2026-12-24 11:48 UTC (GitHub Actions run #137, id 51577330793); refreshes twice a day.
+- Data as of: 2026-12-24 21:32 UTC (GitHub Actions run #138, id 51669004258); refreshes twice a day.
 - Rules period: 2026-11-30 — the rules deciding each list's archetype.
 - Paper data this period: no Melee events this period yet. **Paper dark — MTGO only.**
 - MTGO data: 15 events with 422 lists this week; 66 events with 1933 lists this period.

@@ -77,45 +77,45 @@ melee: 10367 rows in silver, 10346 usable, 10346 loaded, 10346 classified
 wrote data/silver/melee/decklist_archetypes.parquet
 === mtgo
 rules: config/archetypes/modern-2026-05-18.yml (58 rules) -> 19534 lists
-rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 1933 lists
-21467 lists classified; 440 unclassified (2.0%)
-   2201  10.3%  Energy  [Boros Energy 1881, Azorius Energy 320]
-   1774   8.3%  Broodscale Combo
-   1664   7.8%  Reanimator  [Esper Goryo's 1015, Grixis Reanimator 509, Esper Reanimator 84, Mono-Black Reanimator 56]
-   1543   7.2%  Izzet Prowess
-   1328   6.2%  Affinity  [Affinity 1298, Classic Affinity 30]
-   1241   5.8%  Eldrazi Tron  [Eldrazi Tron 1152, Emrakul Tron 62, Breach Tron 27]
-    978   4.6%  Azorius Control  [Scepter Control 694, Teferi Control 150, Snapcaster Control 104, Miracles 30]
-    888   4.1%  Blink  [Esper Blink 781, Jeskai Blink 107]
-    836   3.9%  Phoenix  [Rakdos Phoenix 705, Darklight Phoenix 131]
-    777   3.6%  Ruby Storm
-    709   3.3%  Amulet Titan
-    672   3.1%  Dimir Midrange
-    615   2.9%  Living End
-    589   2.7%  Domain Zoo
+rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 2052 lists
+21586 lists classified; 444 unclassified (2.1%)
+   2213  10.3%  Energy  [Boros Energy 1891, Azorius Energy 322]
+   1774   8.2%  Broodscale Combo
+   1670   7.7%  Reanimator  [Esper Goryo's 1018, Grixis Reanimator 512, Esper Reanimator 84, Mono-Black Reanimator 56]
+   1548   7.2%  Izzet Prowess
+   1335   6.2%  Affinity  [Affinity 1305, Classic Affinity 30]
+   1258   5.8%  Eldrazi Tron  [Eldrazi Tron 1169, Emrakul Tron 62, Breach Tron 27]
+    987   4.6%  Azorius Control  [Scepter Control 703, Teferi Control 150, Snapcaster Control 104, Miracles 30]
+    892   4.1%  Blink  [Esper Blink 785, Jeskai Blink 107]
+    841   3.9%  Phoenix  [Rakdos Phoenix 709, Darklight Phoenix 132]
+    782   3.6%  Ruby Storm
+    716   3.3%  Amulet Titan
+    679   3.1%  Dimir Midrange
+    622   2.9%  Living End
+    590   2.7%  Domain Zoo
     564   2.6%  Devoted Druid
-    551   2.6%  Ponza
-    356   1.7%  Fight Rigging
-    349   1.6%  Grinding Station  [Grinding Station (Emry) 345, Grinding Station (Loki/Oswald) 4]
+    555   2.6%  Ponza
+    356   1.6%  Fight Rigging
+    350   1.6%  Grinding Station  [Grinding Station (Emry) 346, Grinding Station (Loki/Oswald) 4]
     345   1.6%  Hollow One
-    337   1.6%  Neobrand
-    304   1.4%  Necro  [Necro 281, Necro (Rite of Consumption) 23]
-    259   1.2%  Green Tron
-    240   1.1%  Tameshi Belcher
-    215   1.0%  Samwise Combo
-    209   1.0%  Esper Midrange
+    341   1.6%  Neobrand
+    307   1.4%  Necro  [Necro 284, Necro (Rite of Consumption) 23]
+    260   1.2%  Green Tron
+    241   1.1%  Tameshi Belcher
+    217   1.0%  Samwise Combo
+    210   1.0%  Esper Midrange
+    167   0.8%  Yawgmoth
     166   0.8%  Burn
-    166   0.8%  Yawgmoth
     148   0.7%  Ritual Oculus
     136   0.6%  Goyf Fling
     119   0.6%  Wizards
-     85   0.4%  Izzet Murktide
+     86   0.4%  Izzet Murktide
      83   0.4%  Creativity
-     77   0.4%  Ritual Omnath
-     75   0.3%  Hammer
+     79   0.4%  Ritual Omnath
+     76   0.4%  Hammer
      75   0.3%  Eldrazi Aggro
      64   0.3%  Mill
-     61   0.3%  Death's Shadow
+     62   0.3%  Death's Shadow
      44   0.2%  Rhinos
      40   0.2%  Merfolk
      39   0.2%  Song of Creation
@@ -123,12 +123,12 @@ rules: config/archetypes/modern-2026-11-30.yml (57 rules) -> 1933 lists
      36   0.2%  Dredge
      30   0.1%  Nantuko Combo
       2   0.0%  Infect
-mtgo: 21467 rows in silver, 21467 usable, 21467 loaded, 21467 classified
+mtgo: 21586 rows in silver, 21586 usable, 21586 loaded, 21586 classified
 
-440 unclassified lists; most common non-land cards among them:
+444 unclassified lists; most common non-land cards among them:
     54%  Thoughtseize
     44%  Fatal Push
-    40%  Orcish Bowmasters
+    39%  Orcish Bowmasters
     39%  Inquisition of Kozilek
     34%  Pithing Needle
     32%  Nihil Spellbomb
@@ -138,18 +138,18 @@ mtgo: 21467 rows in silver, 21467 usable, 21467 loaded, 21467 classified
     29%  Mishra's Bauble
     28%  Emperor of Bones
     26%  Thought-Knot Seer
-    22%  Lightning Bolt
+    21%  Lightning Bolt
     20%  Wrenn and Six
-    17%  Green Sun's Zenith
+    18%  Green Sun's Zenith
     12%  Malevolent Rumble
     12%  Solitude
     10%  Icetill Explorer
     10%  Teferi, Time Raveler
      9%  Ragavan, Nimble Pilferer
      9%  Arboreal Grazer
+     9%  The Underworld Cookbook
+     9%  Mox Opal
      9%  Leyline Binding
-     8%  Mox Opal
-     8%  The Underworld Cookbook
      8%  Dryad of the Ilysian Grove
 
 wrote data/silver/mtgo/decklist_archetypes.parquet

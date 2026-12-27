@@ -20,52 +20,53 @@ Field forecast
   momentum(1,0.5)           3.1909   0.179
   paper_ewma(1)             3.1924   0.184
 
-  forecast field for week of 2026-12-21 (blend(0.5,1,1)):
+  forecast field for week of 2026-12-28 (blend(0.5,1,1)):
   archetype                 share  paper 2w  mtgo 2w  results 2w
-  Energy                    16.9%      0.0%    16.5%       17.2%
-  Eldrazi Tron               8.3%      0.0%     8.9%        7.9%
-  Affinity                   7.6%      0.0%     7.5%        7.6%
-  Reanimator                 6.1%      0.0%     5.6%        5.4%
-  Dimir Midrange             5.9%      0.0%     6.3%        6.6%
-  Izzet Prowess              5.3%      0.0%     5.2%        6.0%
-  Phoenix                    5.1%      0.0%     6.2%        6.0%
-  Living End                 5.1%      0.0%     4.4%        4.4%
-  Amulet Titan               5.1%      0.0%     4.7%        5.2%
-  Ruby Storm                 4.7%      0.0%     4.7%        5.3%
-  Azorius Control            4.4%      0.0%     5.1%        6.4%
-  Grinding Station           3.8%      0.0%     2.2%        2.2%
-  Blink                      3.6%      0.0%     3.7%        3.4%
-  Ponza                      2.5%      0.0%     2.2%        1.8%
-  Necro                      2.1%      0.0%     2.1%        1.5%
+  Energy                    15.1%      0.0%    16.3%       16.6%
+  Eldrazi Tron              10.4%      0.0%     9.0%        8.5%
+  Affinity                   6.4%      0.0%     7.2%        6.8%
+  Dimir Midrange             6.0%      0.0%     5.9%        7.1%
+  Azorius Control            6.0%      0.0%     5.0%        6.5%
+  Living End                 6.0%      0.0%     5.4%        5.6%
+  Izzet Prowess              6.0%      0.0%     5.5%        5.8%
+  Amulet Titan               5.2%      0.0%     5.1%        5.3%
+  Reanimator                 4.8%      0.0%     5.7%        5.8%
+  Blink                      4.0%      0.0%     3.7%        3.6%
+  Ponza                      4.0%      0.0%     3.0%        2.5%
+  Neobrand                   3.2%      0.0%     2.4%        2.1%
+  Phoenix                    3.2%      0.0%     4.4%        3.7%
+  Necro                      3.2%      0.0%     2.5%        1.8%
+  Ruby Storm                 3.2%      0.0%     4.1%        4.9%
 
   position against that field (expected match win rate, shrunk matrix;
   'favored to' = share of the field at which the edge is gone if every extra player on the deck is matched by one switching to a deck that beats it):
   archetype                exp WR  cover fcst sh matches  favored to
-  Devoted Druid             54.5%    30%    0.4%       3      > 100%
-  Yawgmoth                  54.2%    12%    0.8%       3      > 100%
-  Affinity                  53.8%    89%    7.6%      49        ~27%
-  Ritual Omnath             53.6%    27%    0.2%       5        ~32%
-  Dimir Midrange            52.8%    84%    5.9%      43        ~28%
-  Goyf Fling                52.8%    34%    0.8%       4        ~30%
-  Ruby Storm                52.7%    78%    4.7%      41        ~23%
-  Domain Zoo                52.7%    29%    1.5%       5      > 100%
-  Amulet Titan              52.3%    84%    5.1%      41        ~29%
-  Living End                52.2%    58%    5.1%      23        ~28%
-  Samwise Combo             51.7%    23%    1.7%       7        ~29%
-  Ritual Oculus             51.6%    17%    0.8%       3        ~26%
-  Eldrazi Tron              50.9%    75%    8.3%      43        ~22%
-  Blink                     50.6%    71%    3.6%      24        ~10%
-  Tameshi Belcher           49.8%    35%    1.3%       7         ~0%
+  Devoted Druid             54.5%    29%    0.4%       3      > 100%
+  Yawgmoth                  54.0%    10%    1.2%       3      > 100%
+  Affinity                  53.8%    88%    6.4%      49        ~26%
+  Ritual Omnath             53.5%    27%    0.8%       5        ~33%
+  Goyf Fling                53.1%    31%    0.0%       4        ~30%
+  Amulet Titan              52.9%    83%    5.2%      41        ~32%
+  Domain Zoo                52.8%    25%    0.4%       5      > 100%
+  Dimir Midrange            52.8%    80%    6.0%      43        ~28%
+  Ritual Oculus             52.6%    15%    0.0%       3        ~27%
+  Ruby Storm                52.5%    78%    3.2%      41        ~19%
+  Living End                52.1%    54%    6.0%      23        ~30%
+  Eldrazi Tron              51.3%    74%   10.4%      43        ~28%
+  Samwise Combo             51.2%    20%    0.8%       7        ~22%
+  Blink                     50.4%    71%    4.0%      24         ~9%
+  Tameshi Belcher           49.9%    29%    1.2%       7         ~0%
 
-wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-21.parquet
+wrote data/gold/melee/forecast/backtest.parquet, data/gold/melee/forecast/field_forecast.parquet, data/gold/melee/forecast/position_forecast.parquet, data/gold/melee/forecast/field_forecast/2026-12-28.parquet
 
 Forecast scoring (out of sample: written before the weekend, scored after)
-  0 of 5 recorded forecasts scored
+  0 of 6 recorded forecasts scored
   not scored:
   2026-11-23   no_paper
   2026-11-30   no_paper
   2026-12-07   no_paper
   2026-12-14   no_paper
   2026-12-21   no_paper
+  2026-12-28   no_paper
 
 nothing to write

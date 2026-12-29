@@ -55,10 +55,12 @@ import duckdb
 
 from mtgmeta.gold import matrix
 from mtgmeta.gold.forecast import (
+    DRIVERS_NOTE,
     FALLBACK_MODEL,
     RULES_DIR,
     SATURATION_NOTE,
     current_period,
+    drivers,
     forecast_root,
     format_saturation,
     load_series,
@@ -678,6 +680,27 @@ def _saturation(p: dict) -> str:
     return format_saturation(p["saturation_share"]) if "saturation_share" in p else "–"
 
 
+def _driver(d: dict, unit: str = "") -> str:
+    sign = "+" if d["points"] > 0 else "\u2212"
+    return (f"{sign}{abs(d['points']):.1f}{unit} from {d['opponent']} ({_pct(d['share'])} of "
+            f"the field, {_pct(d['win_rate'], 0)} matchup, {d['matches']} matches)")
+
+
+def driver_line(deck: str, drv: dict[str, list[dict]]) -> str | None:
+    """``Deck: +1.4 pts from X (12.2% of the field, 58% matchup, 212 matches), +0.6 from
+    Y (…); −0.5 from Z (…)`` — or None when the deck has no known matchup to name."""
+    pos, neg = drv.get("positive", []), drv.get("negative", [])
+    if not pos and not neg:
+        return None
+    parts = []
+    for side in (pos, neg):
+        if side:
+            unit = "" if parts else " pts"
+            parts.append(", ".join(_driver(d, unit if i == 0 else "")
+                                   for i, d in enumerate(side)))
+    return f"{deck}: " + "; ".join(parts)
+
+
 def _table(header: list[str], rows: list[list[str]], align: str | None = None) -> list[str]:
     align = align or "l" * len(header)
     sep = ["---:" if a == "r" else "---" for a in align]
@@ -759,6 +782,11 @@ def render(inp: BriefInputs, top: int = 12) -> str:
         else:
             lines.append(f"No deck reaches {MIN_COVERAGE:.0%} coverage.")
         lines.append("")
+        why = [w for w in (driver_line(p["archetype"],
+                                       drivers(inp.field, inp.matchups_now, p["archetype"]))
+                           for p in best) if w]
+        if why:
+            lines += [DRIVERS_NOTE, "", *(f"- {w}" for w in why), ""]
         up = underplayed(inp.position)
         if up:
             lines.append(f"Underplayed (forecast share under {UNDERPLAYED_SHARE:.0%} but expected "

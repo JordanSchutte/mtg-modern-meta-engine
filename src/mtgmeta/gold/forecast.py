@@ -468,6 +468,44 @@ def position(data_root: Path, field: list[dict], period: str | None) -> list[dic
     return sorted(out, key=lambda r: -r["expected_wr"])
 
 
+DRIVERS_NOTE = ("Each deck's edge comes from its matchups: a matchup's *contribution* is "
+                "how many points of the deck's edge it supplies — that opponent's forecast "
+                "share times how far above or below 50% the matchup is.")
+
+
+def drivers(field: list[dict], matrix_rows: list[dict], archetype: str, top: int = 3,
+            min_matches: int = 0) -> dict[str, list[dict]]:
+    """Why ``archetype`` is (or is not) well positioned (issue #40): the matchups that
+    supply its edge over 50% against the forecast ``field``.
+
+    For each opponent in the field (share > 0) with a known matchup in ``matrix_rows``
+    (matchups-table rows of one period: ``archetype, opponent, win_rate_shrunk,
+    matches``) and at least ``min_matches`` matches, its contribution is
+    ``points = 100 × share × (win_rate_shrunk − 0.5)``, in percentage points. Over all
+    known opponents these sum to ``100 × matchup_coverage × (expected_wr − 0.5)`` of
+    ``position`` — an exact decomposition of the number already shown, nothing new
+    fitted. The mirror is skipped (50% by definition, it contributes 0).
+
+    Returns ``{"positive": [...], "negative": [...]}``: the ``top`` largest positive
+    contributions and the ``top`` most negative, each a dict ``opponent, share,
+    win_rate, matches, points``; ties by opponent name. The negative side uses the
+    page's sign convention (#68's ``cost`` = share × (0.5 − win rate) = −points / 100),
+    and ``min_matches`` is the caller's floor (the page uses ``DECK_MIN_MATCHES``)."""
+    share = {f["archetype"]: f["share"] for f in field}
+    out = []
+    for r in matrix_rows:
+        b, wr, n = r["opponent"], r["win_rate_shrunk"], r["matches"] or 0
+        if r["archetype"] != archetype or b == archetype or wr is None:
+            continue
+        if share.get(b, 0.0) <= 0 or n < min_matches:
+            continue
+        out.append({"opponent": b, "share": share[b], "win_rate": wr, "matches": n,
+                    "points": 100 * share[b] * (wr - 0.5)})
+    pos = sorted((d for d in out if d["points"] > 0), key=lambda d: (-d["points"], d["opponent"]))
+    neg = sorted((d for d in out if d["points"] < 0), key=lambda d: (d["points"], d["opponent"]))
+    return {"positive": pos[:top], "negative": neg[:top]}
+
+
 SATURATION_GRID = 100   # saturation is reported on a 1-point grid of field share
 SATURATION_NOTE = ("Favored up to ~X% of the field: the share at which the deck's expected "
                    "win rate falls to 50% if every extra player on it is matched by one "

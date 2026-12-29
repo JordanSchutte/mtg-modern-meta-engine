@@ -33,7 +33,7 @@ from mtgmeta.contracts import ContractError, require
 
 from . import SOURCE
 from .http import BROWSER_UA
-from .query import search_url
+from .query import search_url, split_filters
 
 log = logging.getLogger(__name__)
 
@@ -248,9 +248,12 @@ Object.defineProperty(navigator, 'geolocation', { value: {
 
 # Calls searchHub.search for one page and waits for that request's results.
 # Arguments mirror the page's own call: (token, requestId, context, page, game,
-# search, location, filters, timeZone, followedOrganizersOnly).
+# search, location, dateFilters, tagFilters, timeZone, followedOrganizersOnly).
+# Until 2026-12-22 the two filter lists were one argument; the server then began
+# rejecting the old shape ("Failed to invoke 'Search' due to an error on the
+# server"), which is what the hub capture below showed on the first probe (#80).
 _FETCH_PAGE_JS = """
-async ([pageNo, context, game, filters]) => {
+async ([pageNo, context, game, dateFilters, tagFilters]) => {
   // Our own connection to the page's hub (ASP.NET Core SignalR, since late 2026),
   // built once per page and reused; the page keeps its own.
   // A rejected promise here must come back as a result, never escape
@@ -280,7 +283,8 @@ async ([pageNo, context, game, filters]) => {
     try { token = JSON.parse(window.__mmeHub.calls[0].args)[0]; } catch (e) {}
   }
   try {
-    await conn.invoke('search', token, id, context, pageNo, game, null, null, filters,
+    await conn.invoke('search', token, id, context, pageNo, game, null, null,
+                      dateFilters, tagFilters,
                       Intl.DateTimeFormat().resolvedOptions().timeZone, false);
   } catch (e) { return fail('invoke', e, token); }
   const deadline = Date.now() + 20000;
@@ -466,7 +470,7 @@ def discover(
             result = None
             for attempt in range(1, 4):
                 result = page.evaluate(_FETCH_PAGE_JS, [page_no, TOURNAMENTS_CONTEXT, game,
-                                                        list(filters)])
+                                                        *split_filters(filters)])
                 if result.get("code") == 404:
                     break  # past the last page: "No tournaments found." (not an error)
                 if not result.get("timeout") and not result.get("error"):

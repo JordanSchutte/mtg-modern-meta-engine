@@ -102,6 +102,46 @@ document.getElementById('accept').addEventListener('click', () => {
 });
 </script></body></html>"""
 
+# What the watcher met from 2026-12-22 (#80): the hub comes up, the page's own
+# start-up search works, but *our* ``search`` call is rejected by the server
+# ("Failed to invoke 'Search' due to an error on the server"). The fake page's
+# own client calls the method with one options object, so the capture has a
+# different argument shape to show.
+REJECTING_HUB = """
+window.$ = function (sel) { return { val: () => 'tok' }; };
+window.signalR = {
+  HubConnectionState: { Connected: 'Connected', Disconnected: 'Disconnected' },
+  HubConnectionBuilder: class {
+    withUrl(u) { this.url = u; return this; }
+    build() {
+      const handlers = {};
+      return {
+        baseUrl: this.url, state: 'Disconnected',
+        on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+        async start() { this.state = 'Connected'; },
+        async invoke(method, ...args) {
+          if (args.length === 1 && typeof args[0] === 'object') {
+            setTimeout(() => (handlers.receiveResponse || []).forEach(
+              h => h({ RequestId: args[0].requestId, Type: 2,
+                       MessageType: 'tournamentSearchResults',
+                       Data: { Code: 200, Json: '[]' } })), 20);
+            return;
+          }
+          throw new Error("Failed to invoke 'Search' due to an error on the server.");
+        },
+      };
+    }
+  },
+};
+const own = new signalR.HubConnectionBuilder().withUrl('/searchHub').build();
+own.on('receiveResponse', () => {});
+own.start().then(() => own.invoke('search', { token: 'tok', requestId: 'r1', page: 1,
+                                             filters: ['Modern', 'Past'] }));"""
+
+REJECTING_PAGE = """<!doctype html><html><body>
+<input name="__RequestVerificationToken" value="tok">
+<script>__HUB__</script></body></html>""".replace("__HUB__", REJECTING_HUB)
+
 # A page that never sets up the hub at all.
 DEAD_PAGE = """<!doctype html><html><head><title>Find Events</title></head>
 <body><p>Something else entirely</p></body></html>"""
@@ -213,6 +253,34 @@ def test_no_hub_fails_loudly_and_keeps_the_page(monkeypatch, short_waits, tmp_pa
     state = json.loads(line.split("failure: ", 1)[1])
     assert state["searchHub"] is False and state["signalr_core"] is False
     assert {"scripts_external", "scripts_gated", "cookies", "dialogs"} <= set(state)
+
+
+def test_rejected_search_call_is_a_contract_error_with_the_pages_own_call_logged(
+        monkeypatch, short_waits, tmp_path, caplog):
+    """A hub that rejects our ``search`` (the 12-22 failure, #80) must end in a
+    ContractError after the retries — never a raw Playwright error — with the
+    page's own call and what it received in the log, and the page kept."""
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setattr(discovery, "_RETRY_WAIT_MS", 100)
+    _serve(monkeypatch, REJECTING_PAGE)
+    with caplog.at_level("INFO"), \
+            pytest.raises(ContractError, match="search hub gave no results") as info:
+        _run(since=datetime(2026, 9, 1, tzinfo=UTC))
+    detail = str(info.value)
+    assert "Failed to invoke 'Search'" in detail and "'stage': 'invoke'" in detail
+    assert "'token': True" in detail and "tok" not in detail.split("tokenLen")[-1][:20]
+    retries = [r for r in caplog.records if "attempt" in r.message and "retrying" in r.message]
+    assert len(retries) == 3
+    saved = list((tmp_path / "discovery").glob("search-page-*.html"))
+    assert len(saved) == 1
+    line = next(r.message for r in caplog.records
+                if "core SignalR capture at failure" in r.message)
+    hub = json.loads(line.split("failure: ", 1)[1])
+    own = [c for c in hub["calls"] if c["name"] == "search"]
+    assert own and json.loads(own[0]["args"]) == [{"token": "tok", "requestId": "r1",
+                                                   "page": 1, "filters": ["Modern", "Past"]}]
+    assert own[0].get("ok") is True
+    assert hub["received"] and hub["received"][0]["name"] == "receiveResponse"
 
 
 def test_capture_hook_records_core_signalr_calls():

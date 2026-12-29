@@ -23,15 +23,19 @@ from . import BASE_URL
 
 TOURNAMENTS_CONTEXT = 2
 
-# The date presets the search page offers; everything else in ``filters`` is a
-# format or tag name. "Past" and "Upcoming" are the two this project uses.
-DATE_FILTERS = frozenset({"Past", "Upcoming", "Live"})
+# The date presets the search page offers, URL name -> the name the hub takes;
+# everything else in ``filters`` is a format or tag name. The page itself sends
+# "Future" for the URL's "Upcoming" (seen in the 2026-12-29 watcher capture, #80);
+# "Past" is "Past". These two are the presets this project uses.
+DATE_FILTERS = {"Past": "Past", "Upcoming": "Future", "Future": "Future"}
 
 
 def split_filters(filters: Sequence[str]) -> tuple[list[str], list[str]]:
     """The hub's two filter arguments from the URL's one list, order kept:
-    ``(date presets, tags)`` — ``["Modern", "Past"]`` -> ``(["Past"], ["Modern"])``."""
-    dates = [f for f in filters if f in DATE_FILTERS]
+    ``(date presets as the hub names them, tags)`` —
+    ``["Modern", "Past"]`` -> ``(["Past"], ["Modern"])``,
+    ``["Modern", "Upcoming"]`` -> ``(["Future"], ["Modern"])``."""
+    dates = [DATE_FILTERS[f] for f in filters if f in DATE_FILTERS]
     tags = [f for f in filters if f not in DATE_FILTERS]
     return dates, tags
 

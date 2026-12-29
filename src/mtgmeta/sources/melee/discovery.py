@@ -482,6 +482,12 @@ def discover(
                 # changed response shape must fail loudly, never read as "no events"
                 raise ContractError(SOURCE, "search hub answered in an unknown shape",
                                     f"page 1 messages: {result['unknown']}")
+            if result.get("code") == 404:
+                # Past the last page. Melee answers this with Error=true and
+                # "No tournaments found.", so it is checked before the error
+                # branch: a 404 is an answer, not a failure.
+                stop_reason = f"no more results after {page_no - 1} pages"
+                break
             if result.get("timeout") or result.get("error"):
                 # Checked before the "no json" stop below: a failed call has no
                 # json either, and must never read as "no more results". Say what
@@ -492,7 +498,7 @@ def discover(
                 _save_search_page(page, dump_dir)
                 raise ContractError(SOURCE, "search hub gave no results",
                                     f"page {page_no}: {result}")
-            if result.get("code") == 404 or not result.get("json"):
+            if not result.get("json"):
                 stop_reason = f"no more results after {page_no - 1} pages"
                 break
 

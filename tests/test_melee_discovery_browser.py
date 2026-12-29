@@ -61,7 +61,7 @@ window.signalR = {
           if (method !== 'search' || this.baseUrl !== '/searchHub') throw new Error('bad call');
           if (token !== 'tok') throw new Error('bad token');
           if (arguments.length !== 12 || !Array.isArray(dates) || !Array.isArray(tags)
-              || dates.some(d => d !== 'Past' && d !== 'Upcoming') || tags.includes('Past')
+              || dates.some(d => d !== 'Past' && d !== 'Future') || tags.includes('Past')
               || typeof tz !== 'string' || fol !== false)
             throw new Error("Failed to invoke 'Search' due to an error on the server.");
           const send = (msg, data, type) => setTimeout(() => (handlers.receiveResponse || [])
@@ -71,7 +71,9 @@ window.signalR = {
           const rows = ROWS.slice((page - 1) * 8, page * 8);
           if (rows.length) send('tournamentSearchResults',
                                 { Code: 200, Json: JSON.stringify(rows) }, 2);
-          else send('tournamentSearchResults', { Code: 404, Json: null }, 2);
+          else send('tournamentSearchResults',  // as Melee really answers the end
+                    { Code: 404, Json: null, Error: true,
+                      Message: '[[[No tournaments found.]]]' }, 2);
           send('searchCompleted', {}, 3);
         },
       };

@@ -165,7 +165,7 @@ class DiscoveryResult:
 # search shows us the hub URL, the method and the argument shape.
 _CAPTURE_HUB_SCRIPT = """
 (() => {
-  window.__mmeHub = { built: [], calls: [], hooked: false };
+  window.__mmeHub = { built: [], calls: [], received: [], hooked: false };
   const hook = (sr) => {
     if (!sr || !sr.HubConnectionBuilder || sr.__mmeHooked) return;
     sr.__mmeHooked = true; window.__mmeHub.hooked = true;
@@ -178,9 +178,29 @@ _CAPTURE_HUB_SCRIPT = """
         const orig = conn[m].bind(conn);
         conn[m] = (name, ...args) => {
           let a = ''; try { a = JSON.stringify(args).slice(0, 1500); } catch (e) { a = String(e); }
-          window.__mmeHub.calls.push({ via: m, name, args: a });
-          return orig(name, ...args);
+          const rec = { via: m, name, args: a };
+          window.__mmeHub.calls.push(rec);
+          const p = orig(name, ...args);
+          // keep the outcome of the page's own call: a rejection here with our
+          // own call also rejected means Melee's client is failing too
+          if (p && typeof p.then === 'function') {
+            p.then(() => { rec.ok = true; }, (e) => { rec.error = String(e).slice(0, 300); });
+          }
+          return p;
         };
+      }
+      if (typeof conn.on === 'function') {
+        // what the page's own connection receives (first few, trimmed), so the
+        // log shows whether Melee answered its own client
+        const on = conn.on.bind(conn);
+        conn.on = (name, handler) => on(name, (...args) => {
+          if (window.__mmeHub.received.length < 6) {
+            let a = '';
+            try { a = JSON.stringify(args).slice(0, 1200); } catch (e) { a = String(e); }
+            window.__mmeHub.received.push({ name, args: a });
+          }
+          return handler(...args);
+        });
       }
       return conn;
     };
@@ -199,7 +219,8 @@ _HUB_CAPTURE_STATE_JS = """async () => {
     state: c.state || (c.connection && c.connection.connectionState) || null,
     handlers: Object.keys(c._methods || {}),
   }));
-  const out = { hooked: !!h.hooked, connections: conns, calls: h.calls || [], script: [] };
+  const out = { hooked: !!h.hooked, connections: conns, calls: h.calls || [],
+                received: h.received || [], script: [] };
   const srcs = Array.from(document.scripts).map(s => s.src).filter(u => /Search\\//i.test(u));
   for (const u of srcs.slice(0, 2)) {
     try {
@@ -232,23 +253,36 @@ _FETCH_PAGE_JS = """
 async ([pageNo, context, game, filters]) => {
   // Our own connection to the page's hub (ASP.NET Core SignalR, since late 2026),
   // built once per page and reused; the page keeps its own.
-  if (!window.__mmeConn) {
-    const c = new signalR.HubConnectionBuilder().withUrl('/searchHub').build();
-    window.__mme = [];
-    c.on('receiveResponse', n => window.__mme.push(n));
-    await c.start();
-    window.__mmeConn = c;
-  }
+  // A rejected promise here must come back as a result, never escape
+  // page.evaluate: the caller's retry and diagnostics only run on a result.
+  const fail = (stage, e, token) => ({
+    error: String(e && e.message || e).slice(0, 500), stage,
+    token: !!token, tokenLen: (token || '').length,
+  });
+  let token = null;
+  try {
+    if (!window.__mmeConn) {
+      const c = new signalR.HubConnectionBuilder().withUrl('/searchHub').build();
+      window.__mme = [];
+      c.on('receiveResponse', n => window.__mme.push(n));
+      await c.start();
+      window.__mmeConn = c;
+    }
+  } catch (e) { return fail('start', e, token); }
   const conn = window.__mmeConn;
-  if (conn.state !== signalR.HubConnectionState.Connected) await conn.start();
+  try {
+    if (conn.state !== signalR.HubConnectionState.Connected) await conn.start();
+  } catch (e) { return fail('start', e, token); }
   const id = String(Date.now());
-  let token = $('input[name="__RequestVerificationToken"]').val();
+  token = $('input[name="__RequestVerificationToken"]').val();
   if (!token && window.__mmeHub && window.__mmeHub.calls.length) {
     // the page's own start-up search carried the token as its first argument
     try { token = JSON.parse(window.__mmeHub.calls[0].args)[0]; } catch (e) {}
   }
-  await conn.invoke('search', token, id, context, pageNo, game, null, null, filters,
-                    Intl.DateTimeFormat().resolvedOptions().timeZone, false);
+  try {
+    await conn.invoke('search', token, id, context, pageNo, game, null, null, filters,
+                      Intl.DateTimeFormat().resolvedOptions().timeZone, false);
+  } catch (e) { return fail('invoke', e, token); }
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 250));
@@ -278,6 +312,7 @@ _HUB_READY_JS = (
 )
 _FIRST_HUB_WAIT_MS = 5_000  # long enough for a page without a consent wall
 _HUB_WAIT_MS = 30_000
+_RETRY_WAIT_MS = 3_000  # between the three tries of one search page
 _ACCEPT_ALL = re.compile(r"accept all", re.I)
 
 
@@ -437,18 +472,25 @@ def discover(
                 if not result.get("timeout") and not result.get("error"):
                     break
                 log.info("page %d attempt %d: %s; retrying", page_no, attempt, result)
-                page.wait_for_timeout(3_000)
+                page.wait_for_timeout(_RETRY_WAIT_MS)
             if page_no == 1 and result.get("unknown") and not result.get("json"):
                 # the hub finished page 1 without a results message we recognise: a
                 # changed response shape must fail loudly, never read as "no events"
                 raise ContractError(SOURCE, "search hub answered in an unknown shape",
                                     f"page 1 messages: {result['unknown']}")
+            if result.get("timeout") or result.get("error"):
+                # Checked before the "no json" stop below: a failed call has no
+                # json either, and must never read as "no more results". Say what
+                # the page itself did (its own search call, what it got back) and
+                # keep the markup, so the run log diagnoses a changed hub
+                # signature without anyone opening a browser (#80).
+                _log_page_state(page)
+                _save_search_page(page, dump_dir)
+                raise ContractError(SOURCE, "search hub gave no results",
+                                    f"page {page_no}: {result}")
             if result.get("code") == 404 or not result.get("json"):
                 stop_reason = f"no more results after {page_no - 1} pages"
                 break
-            if result.get("timeout") or result.get("error"):
-                raise ContractError(SOURCE, "search hub gave no results",
-                                    f"page {page_no}: {result}")
 
             batch = parse_search_results(result["json"])
             if not batch:

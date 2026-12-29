@@ -1,0 +1,57 @@
+name: Melee discovery probe
+
+# Manual only. Runs Melee event discovery once on a GitHub-hosted runner and
+# keeps everything it logged and saved (data/discovery/: the events it found,
+# or the search page and the hub capture when it failed). Touches nothing in
+# R2 and needs no R2 secret: it exists to diagnose and prove a discovery change
+# before the watcher runs it (#80), the way melee-probe.yml does for the fetch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "YYYY-MM-DD, earliest event date to keep (default: 14 days ago)"
+        required: false
+        type: string
+      min_players:
+        description: "Minimum enrolled players"
+        required: false
+        type: string
+        default: "100"
+      max_pages:
+        description: "Stop after this many search pages"
+        required: false
+        type: string
+        default: "5"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MELEE_CONTACT_EMAIL: ${{ secrets.MELEE_CONTACT_EMAIL }}
+      MELEE_REQUEST_INTERVAL: "2.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -e .
+          python -m playwright install --with-deps chromium
+      - name: Discover
+        run: |
+          SINCE="${{ inputs.since }}"
+          if [ -z "$SINCE" ]; then SINCE=$(date -u -d '14 days ago' +%F); fi
+          echo "discovering Modern events since $SINCE"
+          python scripts/discover_melee.py --headless --since "$SINCE" \
+            --min-players "${{ inputs.min_players || '100' }}" \
+            --max-pages "${{ inputs.max_pages || '5' }}"
+      - name: Keep what came back
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: discovery-probe-${{ github.run_id }}
+          path: data/discovery/
+          if-no-files-found: warn

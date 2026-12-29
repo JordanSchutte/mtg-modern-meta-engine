@@ -161,6 +161,8 @@ When asked to check on the platform:
 - The `reports` branch: `reports/{coverage,matchups,forecast,archetypes}.txt`
   (`git fetch origin +refs/heads/reports:refs/remotes/origin/reports`).
 - Open bot PRs on `archetype-proposals`.
+- The open **`outage`** issue, if any (the repair ledger, below): which step,
+  since when, attempts so far, whether the breaker has tripped.
 
 Post one comment on the standing issue titled **"Status"** (create it if
 missing): green/red per workflow, anything that failed and why (read the
@@ -170,6 +172,94 @@ paths — Jordan reads this digest instead of each PR), the PRs waiting for
 his review, and what needs Jordan. If nothing is wrong, one line. A transient network
 timeout that the next run recovered from is not a problem; a run that failed
 twice in a row is.
+
+## Repair (scheduled sessions)
+
+The sources change under us (Melee rewrote its search twice in Nov–Dec 2026
+and the platform was dark for three weeks, then a week). Decided by Jordan,
+Dec 29 2026: when a watcher breaks, a scheduled **repair** session fixes it
+without waiting for him, inside the limits below. It fires every 6 hours; the
+check is cheap and almost always ends in seconds.
+
+**1. Is there an outage?** For `melee-watcher.yml` and `mtgo-watcher.yml`,
+read the last two *completed* runs (`gh api .../actions/workflows/<file>/runs`;
+a run still `in_progress` does not count). An outage is both runs `failure`
+at the **same step**. One failure, or two at different steps, is not (the
+health check will mention it). If there is no outage and no open `outage`
+issue, stop with one line. If there is no outage but an `outage` issue is
+open, the platform recovered: comment the green run on the issue, close it,
+and stop.
+
+**2. Is it ours to fix?** Repair only when the failing step talks to a source
+or runs our code: *Discover recent events*, *Update watchlist*, *Fetch new
+events*, the MTGO fetch, or a build step whose traceback is in `src/mtgmeta`.
+A failed *Install*, *Pull … from R2*, *Check R2 is writable* or `rclone` step
+is infrastructure (apt, secrets, Cloudflare): open the ledger, say what the
+log shows, label it `needs-jordan`, notify, and stop. Never repair those.
+
+**3. The ledger.** One open issue labeled **`outage`**, titled
+`Outage: <workflow> — <step> (since <first failure date>)`. Create it on the
+first attempt; on every later firing read it first and continue from what it
+records, never from zero. Each attempt appends one comment: what the log and
+the capture showed, what was tried, the PR, the result. The ledger is also
+where the breaker state lives (below).
+
+**4. The breaker — when to stop trying.** Do not attempt a repair when any of
+these hold; instead write why on the ledger, label it `needs-jordan`, notify
+Jordan once, and on later firings only do step 1 (close the ledger if it
+recovers) until he removes `needs-jordan`:
+
+- three repair attempts (three firings that pushed a fix) have not produced
+  a green run;
+- the first failure is more than **72 hours** old;
+- the diagnosis says there is nothing in our code to fix: the source's *own*
+  client fails too in the hub capture, the site answers 403/429, a bot
+  challenge or a login wall, DNS or TLS fails, or the page is gone;
+- the fix would need a risky path (`sources/melee/http.py`, the workflows,
+  bronze/R2 layout, a new dependency): open the PR with "Needs Jordan's
+  review" as its first line and stop there.
+
+That is the cap: at most three sessions per outage, then a human. A source
+that dies is reported once and left alone.
+
+**5. One attempt** (one firing; it may push up to two fix PRs if the first
+exposes a second change, as Dec 29 did):
+
+1. Read the failed step's log (`gh api repos/<repo>/actions/jobs/<job_id>/logs`).
+   Discovery logs `search page state at failure` and `core SignalR capture at
+   failure`: the page's own hub calls with their arguments and outcomes, the
+   messages it received, and ours beside them. Diff the two.
+2. Reproduce on a runner — a dev session cannot reach the sources — with the
+   manual probes, dispatched on `main` (`gh api -X POST
+   repos/<repo>/actions/workflows/<file>/dispatches -f ref=main`):
+   `melee-discovery-probe.yml` for discovery or the watchlist,
+   `melee-probe.yml` with a small finished tournament id for the fetch,
+   `mtgo-probe.yml` for MTGO. They write nothing to R2.
+3. Branch `agent/outage-<ledger issue>-<slug>`; fix; add or extend a fixture
+   test from the capture (the fake hub in `tests/test_melee_discovery_browser.py`
+   must require the new shape, so the fix is proven offline); update
+   `docs/architecture.md`; the lint+test gate; PR referencing the ledger.
+4. Merge exactly as the worker's step 5 does — `test` completed/success on
+   the head, branch up to date, no risky path — then run the probe on `main`
+   again to prove it live.
+5. **Backfill and verify.** Dispatch the watcher (`melee-watcher.yml` with
+   `since` = the day before the last green run when the outage is older than
+   12 days — discovery looks back 14 — else default; MTGO needs no input, its
+   month index covers the gap). Wait for it (poll the run; up to 60 minutes).
+   Green through the failed step: comment "Recovered" with the run number,
+   close the ledger, notify. Red at the same step: record what the new log
+   says; a second PR is allowed only if the log names a different cause;
+   otherwise the attempt is over.
+6. End with one line on the ledger: what would have made this outage faster
+   to diagnose. If it is code (a capture that was missing, a message not
+   logged), open it as a `proposed` issue; that is how the capture earns its
+   keep.
+
+**Never, whatever the outage:** lower `MELEE_REQUEST_INTERVAL`, add parallel
+fetching, bypass `PoliteClient`, retry through a 429, write to R2 from the
+session, merge a risky-path PR, force-push, or edit a branch with a human
+commit. The worker's two-open-PRs brake does not apply to repair sessions;
+a repair PR left open for Jordan still counts toward it, which is intended.
 
 ## How to reach Jordan
 

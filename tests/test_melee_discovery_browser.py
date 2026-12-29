@@ -56,9 +56,14 @@ window.signalR = {
         baseUrl: this.url, state: 'Disconnected',
         on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
         async start() { this.state = 'Connected'; },
-        async invoke(method, token, id, ctx, page, game, q, loc, filters, tz, fol) {
+        async invoke(method, token, id, ctx, page, game, q, loc, dates, tags, tz, fol) {
+          // the 11-argument shape the server has required since 2026-12-22 (#80)
           if (method !== 'search' || this.baseUrl !== '/searchHub') throw new Error('bad call');
           if (token !== 'tok') throw new Error('bad token');
+          if (arguments.length !== 12 || !Array.isArray(dates) || !Array.isArray(tags)
+              || dates.some(d => d !== 'Past' && d !== 'Upcoming') || tags.includes('Past')
+              || typeof tz !== 'string' || fol !== false)
+            throw new Error("Failed to invoke 'Search' due to an error on the server.");
           const send = (msg, data, type) => setTimeout(() => (handlers.receiveResponse || [])
             .forEach(h => h({ RequestId: String(id), Type: type, MessageType: msg,
                               Data: data })), 50);

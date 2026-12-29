@@ -20,3 +20,13 @@ def test_matches_query_the_site_builds():
 
 def test_search_url():
     assert search_url(["Modern"]).startswith("https://melee.gg/Search?q=")
+
+
+def test_split_filters_hands_the_hub_dates_then_tags():
+    from mtgmeta.sources.melee.query import split_filters
+
+    assert split_filters(["Modern", "Past"]) == (["Past"], ["Modern"])
+    assert split_filters(("Modern", "Upcoming")) == (["Future"], ["Modern"])  # hub's name
+    assert split_filters(["Regional Championship [MTG]", "Modern", "Past"]) == (
+        ["Past"], ["Regional Championship [MTG]", "Modern"])
+    assert split_filters(["Modern"]) == ([], ["Modern"])

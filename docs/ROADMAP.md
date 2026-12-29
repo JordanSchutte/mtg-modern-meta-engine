@@ -58,29 +58,47 @@ itself running and reporting without anyone touching it.
   where expected WR ≤ 50%, "> 100%" if never. `saturation_share` on
   `position_forecast`, "favored up to ~34%" in `recommend()` and the brief.
   (Decided Dec 17: the Nov 26 "tilt" definition had no finite answer.)
+- Forecast history (#9): every field forecast kept on record as a dated
+  history file, so later scoring reads the forecast made before each weekend
+- Out-of-sample scoring and track record (#25, #26; `gold/scoring.py`,
+  `scripts/score_forecasts.py`): each recorded forecast scored against the
+  paper week it was made for (log-loss and TVD, same as the backtest), shown
+  as "Track record" in the brief
+- Period-aware field forecast (#53): only the current rules period's weeks
+  feed the field, so a banned deck drops out on the first run after a B&R
+- Paper staleness in the brief (#49): names the newest paper week behind the
+  forecast and shows the paper-dark line
+- HTML report (roadmap item 3; #29, #30, #46): a self-contained page built
+  each run from gold — brief, forecast field, position table, matrix heatmap,
+  track record — committed to the `reports` branch beside the markdown brief
+- Public page (roadmap item 5; #66–#69, live at
+  https://jordanschutte.github.io/mtg-modern-meta-engine/): the HTML report
+  published to GitHub Pages from the `reports` branch on every run
+  (`index.html` = latest, dated copies kept), with a trust header (data as
+  of, rules period, data density, paper-dark badge), "what
+  changed since last week", a "your deck" view, a method/glossary section,
+  data credit and a feedback link
 
 ### Remaining for 1.0
 
-1. **Out-of-sample scoring.** Keep every forecast on record (#9) and, once a
-   paper weekend's lists land, score the forecast that was made for it
-   (log-loss and TVD, same as the backtest) and show the running record in
-   the brief. Until one real weekend has been forecast and scored, the
-   headline claim is untested.
+Numbers are kept from earlier versions of this file so old references
+("roadmap item 5") still resolve; done or dropped items stay as one line.
+
+1. **Score one real paper weekend.** The code exists
+   (`scripts/score_forecasts.py`, the brief's section 2, the page's track
+   record); what is missing is a paper week of the current rules period with
+   ≥ 150 classified lists, which no code can produce. Until one lands,
+   `reports/forecast.txt` reads "0 of 5 recorded forecasts scored" (all
+   `no_paper`) and the headline claim is untested.
 2. ~~Private outputs~~ — decided against (Nov 26): outputs stay public.
-3. **A page to look at.** An HTML report built each run from gold (brief,
-   forecast field, position table, matrix heatmap), committed to the
-   `reports` branch beside the markdown brief. Hosting it (GitHub Pages) is
-   after 1.0.
+3. ~~A page to look at~~ — done (#29, #30, #46; see Done).
 4. ~~Saturation share~~ — done (#31, one-for-one switch; see Done).
-5. **A public page.** The HTML report published to GitHub Pages from the
-   `reports` branch on every run (`index.html` = latest, dated copies kept),
-   with a trust header (data as of, run status, rules period, data density,
-   paper-dark badge), "what changed since last week" at the top, a
-   "your deck" view (matchups with sample sizes, position, saturation share),
-   a method/glossary section and a feedback link. (Decided Dec 20 2026;
-   previously listed after 1.0.)
-8. Ops: gzip bronze pages when the bucket passes ~5 GB. (The `mtgmeta-local`
-   R2 token has been rotated — done.)
+5. ~~A public page~~ — done (#66–#69; see Done).
+6. **"And why."** The 1.0 definition's "best positioned against it *and
+   why*": the matchups that make or break each deck's edge, in the brief and
+   `recommend()` — #40 (position drivers).
+8. Ops: gzip bronze pages when the bucket passes ~5 GB — #47, not due yet
+   (1.46 GB). (The `mtgmeta-local` R2 token has been rotated — done.)
 
 ## After 1.0
 

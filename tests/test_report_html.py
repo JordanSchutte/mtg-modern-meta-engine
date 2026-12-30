@@ -4,7 +4,7 @@ the "Your deck" view (#68: the JSON blob, the pre-rendered default deck, the scr
 
 import json
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -335,7 +335,8 @@ def test_trust_header_renders_the_fixture_counts_and_what_changed_leads(tmp_path
     html2 = rh.render(inp2, inp2.position, inp2.field)
     _parse(html2)
     top2 = _before_section_one(html2)
-    assert "<b>Data as of:</b> 2026-11-23 14:05 UTC (GitHub Actions run #412); refreshes" in top2
+    assert ('<b>Data as of:</b> <time datetime="2026-11-23T14:05:00Z" data-weekend="2026-11-28">'
+            "2026-11-23 14:05 UTC</time> (GitHub Actions run #412); refreshes") in top2
     changed2 = top2.split("<h2>What changed since last week</h2>")[1]
     assert changed2.index("<li>Movers since the brief for the week of 2026-11-16") \
         < changed2.index("<li>Model changed: <code>paper_last</code> → <code>blend(0.5,1,1)</code>")
@@ -995,5 +996,76 @@ def test_your_deck_script_rerenders_on_change_updates_the_hash_and_matches_pytho
         assert page.get_attribute("#deck-view", "data-deck") == default
         # the phone layout has no horizontal page scroll (the table scrolls inside its wrapper)
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        browser.close()
+    assert errors == []
+
+
+# -- the out-of-date notice (#75) ----------------------------------------------------
+
+def _stale_page(generated_at: datetime | None) -> str:
+    inp = b.BriefInputs(today=TODAY, target_week=date(2026, 11, 16), since=date(2026, 11, 9),
+                        period="p", generated_at=generated_at)
+    return rh.render(inp, [], [])
+
+
+def test_trust_strip_carries_the_build_time_as_one_time_element_in_utc():
+    """The "Data as of" stamp is wrapped in one <time datetime="…Z"> inside the trust strip,
+    in UTC whatever the stamp's zone; the visible text is unchanged; a replayed brief
+    (no clock time) has no <time> at all. The inline rule still holds (two scripts)."""
+    est = timezone(timedelta(hours=-5))
+    html = _stale_page(datetime(2026, 12, 20, 15, 17, 42, tzinfo=est))
+    _inline_only(html)
+    strip = html.split('<ul class="trust"')[1].split("</ul>")[0]
+    assert html.count("<time") == 1 and strip.count("<time") == 1
+    assert ('<b>Data as of:</b> <time datetime="2026-12-20T20:17:42Z" data-weekend="2026-11-21">'
+            "2026-12-20 20:17 UTC</time> (local build); refreshes twice a day.") in strip
+    assert re.sub(r"<[^>]+>", "", strip.split('<li class="as_of">')[1].split("</li>")[0]) == \
+        "Data as of: 2026-12-20 20:17 UTC (local build); refreshes twice a day."
+    naive = _stale_page(datetime(2026, 12, 20, 20, 17))              # naive = UTC
+    assert '<time datetime="2026-12-20T20:17:00Z"' in naive
+    none = _stale_page(None)
+    _inline_only(none)
+    assert "<time" not in none and "<b>Data as of:</b> 2026-11-16 (local build)" in none
+    # one constant, embedded in the script; the script names no URL and closes no tag
+    assert f">= {rh.STALE_AFTER_HOURS})" in html and rh.STALE_AFTER_HOURS == 36
+    assert "</" not in rh.STALE_SCRIPT and "http" not in rh.STALE_SCRIPT
+
+
+def test_out_of_date_notice_appears_only_past_the_threshold(tmp_path):
+    """Headless Chromium, the reader's own clock: built 3 days ago → one "Out of date" line
+    right under the trust strip saying "3 days" and naming the forecast's weekend; built
+    40 hours ago → "40 hours"; built 1 hour ago, or no <time> → the DOM has no notice. The
+    page has no position table here, so the check runs even where the deck half returns."""
+    pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import sync_playwright
+
+    now = datetime.now(UTC)
+    pages = {"3d": now - timedelta(days=3), "40h": now - timedelta(hours=40),
+             "1h": now - timedelta(hours=1), "none": None}
+    paths = {}
+    for k, g in pages.items():
+        paths[k] = tmp_path / f"{k}.html"
+        paths[k].write_text(_stale_page(g), encoding="utf-8")
+    want = ("Out of date \u2014 this page was built 3 days ago and should refresh twice a day; "
+            "the pipeline may have stopped. The forecast below is for the weekend of "
+            "2026-11-21, not the coming one.")
+    with sync_playwright() as p:
+        browser = _launch(p)
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(paths["3d"].resolve().as_uri())
+        assert page.eval_on_selector_all("p.stale", "ps => ps.length") == 1
+        assert page.text_content("p.stale") == want
+        assert page.text_content("p.stale span.badge") == "Out of date"
+        assert page.evaluate("document.querySelector('ul.trust').nextElementSibling.className"
+                             ) == "stale"
+        page.goto(paths["40h"].resolve().as_uri())
+        assert "built 40 hours ago" in page.text_content("p.stale")
+        for k in ("1h", "none"):
+            page.goto(paths[k].resolve().as_uri())
+            assert page.eval_on_selector_all("p.stale", "ps => ps.length") == 0, k
+            assert page.evaluate("document.querySelector('ul.trust').nextElementSibling"
+                                 ".tagName") == "SECTION", k
         browser.close()
     assert errors == []

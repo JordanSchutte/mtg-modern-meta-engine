@@ -9,14 +9,20 @@ status and track record sentences, the paper-dark line, the trust lines and
 compact strip saying when the data was built and by which run, the rules
 period, the paper and MTGO data in the current period and how dense the matrix
 is, with a "Paper dark — MTGO only" badge when the forecast has no paper in the
-period; then "What changed since last week" as the first content block.
+period. The "Data as of" stamp is a ``<time datetime="…Z">`` (#75): on load the
+behaviour script compares it with the reader's clock and, when the page is
+older than ``STALE_AFTER_HOURS`` (36), inserts one "Out of date" line under the
+strip naming its age and the weekend the forecast is for; younger, without
+JavaScript, or without a clock time (a replayed brief has no ``<time>``), the
+page is unchanged. Then "What changed since last week" as the first content block.
 Sections follow the brief's order and numbering (1 forecast field, 2 track
 record, 3 movers, 4 position); the page adds the matchup heatmap as section 5,
 so matrix changes and data notes are 6 and 7 here.
 
 Everything is inline — CSS in a ``<style>`` block, no fonts, no images, no
 external reference of any kind, and exactly two inline ``<script>`` tags (the
-"Your deck" data blob and its behaviour, see below; nothing is ever fetched) —
+"Your deck" data blob and its behaviour, see below, which also carries the
+out-of-date check; nothing is ever fetched) —
 because the file is opened from disk (``file://``) after
 ``scripts/sync_local.py`` and is served as-is by GitHub Pages from the
 ``reports`` branch (#66), where nothing else may load. The only other links are
@@ -70,7 +76,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from html import escape
 
 from mtgmeta.gold import brief as b
@@ -93,6 +99,7 @@ DECK_FAVORABLE = 0.55    # shrunk win rate at or above this is "favorable" ...
 DECK_UNFAVORABLE = 0.45  # ... at or below this "unfavorable"; between, "even"
 BEATS_TOP = 3            # opponents named under "What beats you most"
 DATA_ID = "mtgmeta-data"  # id of the JSON blob the deck view reads
+STALE_AFTER_HOURS = 36   # #75: older than this (three missed twice-daily runs) = out of date
 
 # One hue for every bar (the dataviz palette's sequential blue, stepped per mode).
 # Heatmap: diverging blue <-> grey <-> orange, four OKLab steps per arm from the
@@ -160,6 +167,8 @@ ul.trust { list-style: none; margin: .75rem 0 0; padding: .6rem .9rem; backgroun
 ul.trust li { margin: .15rem 0; }
 ul.trust li + li { border-top: 1px solid var(--line); padding-top: .15rem; }
 ul.trust b { font-weight: 600; }
+p.stale { margin: .5rem 0 0; }
+p.stale .badge { margin-left: 0; }
 .badge { display: inline-block; margin-left: .35em; padding: 0 .55em; border-radius: 999px;
          background: var(--badge); color: var(--badge-ink); font-weight: 600; font-size: .8125rem;
          line-height: 1.5; white-space: nowrap; }
@@ -285,8 +294,31 @@ def _trust_strip(inp: BriefInputs) -> str:
     for key, label, text in b.trust_lines(inp):
         badge = (f'<span class="badge">{escape(b.PAPER_DARK_BADGE)}</span>'
                  if key == "paper" and b.paper_dark(inp) else "")
-        items.append(f'<li class="{key}"><b>{escape(label)}:</b> {_t(text)}{badge}</li>')
+        body = _t(text)
+        if key == "as_of" and inp.generated_at is not None:
+            stamp = escape(b.data_as_of(inp), quote=False)
+            body = body.replace(stamp, _time_tag(inp, stamp), 1)
+        items.append(f'<li class="{key}"><b>{escape(label)}:</b> {body}{badge}</li>')
     return '<ul class="trust" aria-label="Data behind this brief">' + "".join(items) + "</ul>"
+
+
+def build_time_iso(inp: BriefInputs) -> str | None:
+    """``BriefInputs.generated_at`` as ISO-8601 UTC (``2026-12-20T20:17:00Z``), the
+    machine-readable build time the staleness check reads (#75); None without a clock time
+    (a replayed ``--today`` brief). A naive stamp is UTC, as in ``brief.data_as_of``."""
+    if inp.generated_at is None:
+        return None
+    g = inp.generated_at
+    stamp = g.astimezone(UTC) if g.tzinfo else g
+    return stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _time_tag(inp: BriefInputs, text: str) -> str:
+    """The visible "Data as of" stamp wrapped in ``<time>`` (#75); ``data-weekend`` is the
+    forecast's Saturday, which the out-of-date notice names."""
+    weekend = (inp.target_week + timedelta(days=5)).isoformat()
+    return (f'<time datetime="{build_time_iso(inp)}" data-weekend="{weekend}">'
+            f"{text}</time>")
 
 
 def _what_changed(inp: BriefInputs) -> list[str]:
@@ -561,6 +593,37 @@ def deck_view(deck: str, data: dict) -> str:
     return "".join(out)
 
 
+# The out-of-date notice (#75), the first half of the behaviour script: the page is
+# static, so only the reader's clock knows its age. Its own IIFE, so it runs on a page
+# with no position table too (the deck half returns early there). Under the threshold,
+# or with no <time> (a replayed brief), it touches nothing.
+STALE_NOTICE = "this page was built {age} ago and should refresh twice a day; the " \
+    "pipeline may have stopped. The forecast below is for the weekend of {weekend}, not the " \
+    "coming one."
+STALE_SCRIPT = r"""
+(function () {
+  "use strict";
+  var t = document.querySelector("ul.trust time[datetime]");
+  if (!t) { return; }
+  var built = Date.parse(t.getAttribute("datetime"));
+  var hours = (Date.now() - built) / 36e5;
+  if (!(hours >= __STALE_AFTER_HOURS__)) { return; }
+  var age = hours < 48 ? Math.round(hours) + " hours" : Math.round(hours / 24) + " days";
+  var p = document.createElement("p");
+  p.className = "stale";
+  p.setAttribute("role", "status");
+  var badge = document.createElement("span");
+  badge.className = "badge";
+  badge.textContent = "Out of date";
+  p.appendChild(badge);
+  p.appendChild(document.createTextNode(" \u2014 " + __STALE_NOTICE__
+    .replace("{age}", age).replace("{weekend}", t.getAttribute("data-weekend"))));
+  var strip = t.closest("ul.trust");
+  strip.parentNode.insertBefore(p, strip.nextSibling);
+})();
+"""
+
+
 # The behaviour: parse the blob, render the chosen deck with the same strings as
 # ``deck_view`` (``pct`` reproduces Python's ``f"{x*100:.1f}%"`` — a correctly rounded
 # decimal with an exact half going to even), keep the choice in the URL hash. Nothing
@@ -710,8 +773,9 @@ DECK_SCRIPT = r"""
 
 
 def _your_deck(position: list[dict], field: list[dict], matchups: list[dict]) -> list[str]:
-    """The section plus the blob and the script (the page's only two script tags): the
-    intro, the select, the default deck pre-rendered into ``#deck-view``."""
+    """The section plus the blob and the script (the page's only two script tags; the
+    behaviour script also carries the out-of-date check, #75): the intro, the select,
+    the default deck pre-rendered into ``#deck-view``."""
     data = deck_data(position, field, matchups)
     deck = default_deck(position)
     out = ['<section class="deck" id="your-deck">', "<h2>Your deck</h2>"]
@@ -741,9 +805,11 @@ def _your_deck(position: list[dict], field: list[dict], matchups: list[dict]) ->
             "address, so the link can be shared.</p>")
     out.append("</section>")
     out.append(f'<script type="application/json" id="{DATA_ID}">{data_blob(data)}</script>')
+    stale = STALE_SCRIPT.replace("__STALE_AFTER_HOURS__", str(STALE_AFTER_HOURS)).replace(
+        "__STALE_NOTICE__", json.dumps(STALE_NOTICE))
     script = DECK_SCRIPT.replace("__DATA_ID__", DATA_ID).replace("__TABLE_LABEL__",
                                                                   DECK_TABLE_LABEL)
-    out.append(f"<script>{script}</script>")
+    out.append(f"<script>{stale}{script}</script>")
     return out
 
 

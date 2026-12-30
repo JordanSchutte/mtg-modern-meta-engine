@@ -525,6 +525,28 @@ one sentence when the list is empty. Movers' ties are broken by name so the
 bullet is deterministic. The page's separate rules-period paragraph was folded
 into the strip; the footer still names the period.
 
+**Out of date notice (#75).** The strip promises "refreshes twice a day", but
+GitHub Pages keeps serving the last page when the watcher stops (as it did for
+three weeks after Nov 30, #45), so the page checks the promise itself. The
+"Data as of" stamp is wrapped in `<time datetime="2026-12-20T20:17:00Z"
+data-weekend="…">` (`report_html.build_time_iso`, `generated_at` in UTC; the
+visible text is unchanged; `data-weekend` is the forecast's Saturday). The page
+is static, so the age can only be computed in the reader's browser: a small
+IIFE at the top of the existing behaviour script reads the `datetime`, compares
+it with `Date.now()`, and when the page is older than `STALE_AFTER_HOURS` (36,
+three missed runs; a module constant embedded into the script, the one place to
+change it) inserts one line directly under the strip: an "Out of date" badge
+(the existing `.badge` style) and "this page was built N days ago and should
+refresh twice a day; the pipeline may have stopped. The forecast below is for
+the weekend of <date>, not the coming one." (N in whole days, in hours under
+two days). Nothing else is hidden or restyled: the numbers are still the best
+available. It is its own IIFE, so it runs on a page with no position table,
+where the deck half returns early. Under the threshold, with JavaScript off, or
+with no `<time>` (a replayed `--today` brief has no clock time) the DOM is
+exactly what it was. The inline rule is unchanged — still two script tags,
+nothing fetched, no new URL — and the markdown brief is untouched (it has no
+clock to compare against).
+
 **Track record on the page (#46).** Section 2 of the page is the brief's
 section 2 rendered from the same `BriefInputs.scores` rows: the record sentence
 (`brief.track_record_sentence(track_record(scores))`), the log-loss / TVD /

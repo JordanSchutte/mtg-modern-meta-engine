@@ -35,17 +35,22 @@ latest) by ``brief.write``.
 ``<select>`` of every positioned archetype and, for the chosen one, a one-line
 summary (forecast share, expected win rate, saturation, coverage), its
 matchups sorted by the opponent's forecast share with a plain-words verdict
-per row, and "What beats you most" — the three opponents with the largest
-forecast share × (50% − win rate) among those with at least ``DECK_MIN_MATCHES``
-matches. The default deck (the best positioned with ≥ 90% coverage, else the
-largest forecast share) is rendered here in Python, so the section reads
+per row, and, side by side, "What beats you" and "What carries you" (#77) — the
+three most negative and the three most positive contributions from
+``forecast.drivers`` (forecast share × (win rate − 50%), the same split the
+brief and ``recommend()`` print), among matchups with at least
+``DECK_MIN_MATCHES`` matches, computed in Python and embedded in the blob.
+The default deck (the best positioned with ≥ 90% coverage, else the largest
+forecast share) is rendered here in Python, so the section reads
 without JavaScript; one inline script (no library) re-renders the same markup
 from the JSON blob (``<script type="application/json" id="mtgmeta-data">``:
-the position rows, the field shares and the period's matchup rows) when the
-select changes, and keeps the choice in the URL hash (``#deck=<name>``) so a
-link can be shared. The browser computes nothing statistical — sorting,
-thresholds and the share × margin product only — and the Python renderer and
-the script build the same strings, which the tests compare.
+the position rows with their drivers, the field shares and the period's matchup
+rows) when the select changes, and keeps the choice in the URL hash
+(``#deck=<name>``) so a link can be shared. The browser computes nothing
+statistical — sorting and the verdict thresholds only — and the Python renderer
+and the script build the same strings, which the tests compare. The position
+table's "Edge from" column names each deck's largest positive driver, from the
+same helper.
 
 Layout: single column that reads on a phone, tables scroll horizontally when
 they must, light and dark through ``prefers-color-scheme``. Share bars are
@@ -81,7 +86,7 @@ from html import escape
 
 from mtgmeta.gold import brief as b
 from mtgmeta.gold.brief import BriefInputs
-from mtgmeta.gold.forecast import MIN_PAPER_LISTS, format_saturation
+from mtgmeta.gold.forecast import MIN_PAPER_LISTS, drivers, format_saturation
 from mtgmeta.silver.impute import DEFAULT_WINDOW_DAYS
 
 REPO_URL = "https://github.com/JordanSchutte/mtg-modern-meta-engine"   # the only host linked
@@ -97,7 +102,7 @@ PAST_WEEKS = 8           # dated reports linked from the "Past weeks" list (#66)
 DECK_MIN_MATCHES = 10    # "Your deck" (#68): under this a matchup is "too few matches"
 DECK_FAVORABLE = 0.55    # shrunk win rate at or above this is "favorable" ...
 DECK_UNFAVORABLE = 0.45  # ... at or below this "unfavorable"; between, "even"
-BEATS_TOP = 3            # opponents named under "What beats you most"
+DRIVERS_TOP = 3          # opponents named under "What beats you" / "What carries you"
 DATA_ID = "mtgmeta-data"  # id of the JSON blob the deck view reads
 STALE_AFTER_HOURS = 36   # #75: older than this (three missed twice-daily runs) = out of date
 
@@ -191,6 +196,8 @@ section.deck tr.thin td { color: var(--muted); }
 section.deck td small { color: var(--muted); }
 section.deck ol.beats { padding-left: 1.4rem; margin: .25rem 0; }
 section.deck ol.beats li { margin: .2rem 0; }
+section.deck div.drivers { display: grid; gap: 0 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 footer { margin-top: 2.5rem; padding-top: .75rem; border-top: 1px solid var(--line);
          color: var(--muted); font-size: .875rem; }
 footer dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem;
@@ -405,7 +412,13 @@ def _movers(inp: BriefInputs, field: list[dict]) -> list[str]:
     return out
 
 
-def _position(position: list[dict]) -> list[str]:
+def _edge_from(drv: dict[str, list[dict]]) -> str:
+    """The "Edge from" cell (#77): the largest positive driver, ``Energy +1.4``, or a dash."""
+    pos = drv["positive"]
+    return f'{pos[0]["opponent"]} +{pos[0]["points"]:.1f}' if pos else "—"
+
+
+def _position(position: list[dict], field: list[dict], matchups: list[dict]) -> list[str]:
     out = ["<h2>4. Position against the forecast field</h2>"]
     if not position:
         out.append("<p>No position table yet.</p>")
@@ -419,17 +432,22 @@ def _position(position: list[dict]) -> list[str]:
     for p in sorted(position, key=lambda r: -r["expected_wr"]):
         low = (p.get("matchup_coverage") or 0) < b.MIN_COVERAGE
         name = p["archetype"] + (" ★" if p["archetype"] in best else "")
+        drv = deck_drivers(field, matchups, p["archetype"])
         rows.append(([_td(name, "archetype"), _td(_pct(p["expected_wr"]), "n"),
-                      _td(b._saturation(p), "n"),
+                      _td(_edge_from(drv), "archetype"), _td(b._saturation(p), "n"),
                       _td(_pct(p.get("matchup_coverage"), 0), "n"),
                       _td(_pct(p.get("forecast_share")), "n"),
                       _td(str(p.get("matches") or 0), "n")],
                      "low" if low else ""))
-    out.append(_table([("Archetype", ""), ("Expected WR", "n"), ("Favored up to", "n"),
+    out.append(_table([("Archetype", ""), ("Expected WR", "n"), ("Edge from", ""),
+                       ("Favored up to", "n"),
                        ("Coverage", "n"), ("Forecast share", "n"), ("Matches", "n")], rows,
                       "Position"))
     out.append(f'<p class="muted small">★ = among the {b.TOP_POSITIONED} best-positioned decks '
-               f"with at least {b.MIN_COVERAGE:.0%} coverage (the markdown brief's table).</p>")
+               f"with at least {b.MIN_COVERAGE:.0%} coverage (the markdown brief's table). "
+               "<em>Edge from</em>: the matchup that adds the most to the deck's expected win "
+               f"rate, in points, among those with at least {DECK_MIN_MATCHES} matches (see "
+               "“What carries you” under Your deck).</p>")
     up = b.underplayed(position)
     if up:
         out.append(f"<p>Underplayed (forecast share under {b.UNDERPLAYED_SHARE:.0%} but expected "
@@ -460,15 +478,26 @@ def default_deck(position: list[dict]) -> str | None:
     return max(position, key=lambda p: (p.get("forecast_share") or 0, p["archetype"]))["archetype"]
 
 
+def deck_drivers(field: list[dict], matchups: list[dict], deck: str) -> dict[str, list[dict]]:
+    """``forecast.drivers`` as the page shows it (#77): the top ``DRIVERS_TOP`` each side
+    among matchups with at least ``DECK_MIN_MATCHES`` matches, ``points`` rounded to the
+    0.1 the page (and the brief) prints, so the Python renderer, the script and the
+    position table all read one set of numbers."""
+    drv = drivers(field, matchups, deck, top=DRIVERS_TOP, min_matches=DECK_MIN_MATCHES)
+    return {side: [{"opponent": d["opponent"], "share": d["share"], "win_rate": d["win_rate"],
+                    "matches": int(d["matches"]), "points": round(d["points"], 1)}
+                   for d in drv[side]] for side in ("positive", "negative")}
+
+
 def deck_data(position: list[dict], field: list[dict], matchups: list[dict]) -> dict:
     """What the blob carries: one entry per positioned archetype (forecast share, expected
-    win rate, coverage, saturation, matches), the field's shares, the period's non-mirror
+    win rate, coverage, saturation, matches, and its ``drivers`` from ``deck_drivers``),
+    the field's shares, the period's non-mirror
     matchup rows whose ``a`` is a positioned deck, and the thresholds the verdicts use —
     so the script and the Python renderer judge by the same numbers. With no positioned
     deck the view has nothing to show and the blob is empty but for the rules."""
     rules = {"min_matches": DECK_MIN_MATCHES, "favorable": DECK_FAVORABLE,
-             "unfavorable": DECK_UNFAVORABLE, "beats_top": BEATS_TOP,
-             "min_coverage": b.MIN_COVERAGE}
+             "unfavorable": DECK_UNFAVORABLE, "min_coverage": b.MIN_COVERAGE}
     if not position:
         return {"decks": [], "field": [], "matchups": [], "rules": rules}
     decks = []
@@ -479,6 +508,7 @@ def deck_data(position: list[dict], field: list[dict], matchups: list[dict]) -> 
                "matches": int(p.get("matches") or 0)}
         if "saturation_share" in p:                 # absent in a table written before #31
             row["saturation_share"] = p["saturation_share"]
+        row["drivers"] = deck_drivers(field, matchups, p["archetype"])
         decks.append(row)
     names = {d["archetype"] for d in decks}
     return {
@@ -527,17 +557,8 @@ def deck_rows(deck: str, data: dict) -> list[dict]:
         wr = m["win_rate_shrunk"] if m else None
         rows.append({"opponent": o, "share": share.get(o, 0.0), "win_rate": wr, "matches": n,
                      "imputed": m["imputed_matches"] if m else 0,
-                     "mtgo": m["mtgo_matches"] if m else 0, "verdict": verdict(wr, n),
-                     "cost": share.get(o, 0.0) * (0.5 - wr) if wr is not None else 0.0})
+                     "mtgo": m["mtgo_matches"] if m else 0, "verdict": verdict(wr, n)})
     return sorted(rows, key=lambda r: (-r["share"], -r["matches"], r["opponent"]))
-
-
-def what_beats(rows: list[dict], top: int = BEATS_TOP) -> list[dict]:
-    """The ``top`` opponents costing the deck the most expected win rate — forecast share ×
-    (50% − win rate), the share-weighted margin — among those with at least
-    DECK_MIN_MATCHES matches and a win rate under 50%; ties by name."""
-    beats = [r for r in rows if r["matches"] >= DECK_MIN_MATCHES and r["cost"] > 0]
-    return sorted(beats, key=lambda r: (-r["cost"], r["opponent"]))[:top]
 
 
 VERDICT_WORDS = {"favorable": "favorable", "even": "even", "unfavorable": "unfavorable",
@@ -545,13 +566,20 @@ VERDICT_WORDS = {"favorable": "favorable", "even": "even", "unfavorable": "unfav
 VERDICT_SWATCH = {"favorable": "sw c-p3", "even": "sw c-0", "unfavorable": "sw c-n3",
                   "thin": "sw nodata"}
 DECK_TABLE_LABEL = "Your deck matchups"
+# (blob side, heading, verb, empty text) for the two driver lists, in page order
+DRIVER_SIDES = [
+    ("negative", "What beats you", "costs",
+     "no deck with {n} or more matches beats {deck} this period."),
+    ("positive", "What carries you", "adds",
+     "no matchup with {n} or more matches is above 50% for {deck} this period."),
+]
 DECK_HEAD = [("Opponent", ""), ("Forecast share", "n"), ("Win rate", "n"), ("Matches", "n"),
              ("Verdict", "")]
 
 
 def deck_view(deck: str, data: dict) -> str:
     """The inner HTML of ``#deck-view`` for ``deck``: summary line, matchup table, what
-    beats it. Mirrored by ``render`` in DECK_SCRIPT."""
+    beats it and what carries it. Mirrored by ``render`` in DECK_SCRIPT."""
     d = next((x for x in data["decks"] if x["archetype"] == deck), None)
     if d is None:
         return ""
@@ -580,16 +608,20 @@ def deck_view(deck: str, data: dict) -> str:
                            f'aria-hidden="true"></span>{VERDICT_WORDS[r["verdict"]]}</td>'],
                           r["verdict"]))
         out.append(_table(DECK_HEAD, cells, DECK_TABLE_LABEL))
-    out.append("<h3>What beats you most</h3>")
-    beats = what_beats(rows)
-    if not beats:
-        out.append(f"<p>No deck with {DECK_MIN_MATCHES} or more matches beats {escape(deck)} "
-                   "this period.</p>")
-    else:
-        out.append('<ol class="beats">' + "".join(
-            f'<li><strong>{escape(r["opponent"])}</strong>: {_pct(r["win_rate"])} over '
-            f'{r["matches"]} matches, on {_pct(r["share"])} of the field — costs about '
-            f'{r["cost"] * 100:.1f} points of expected win rate.</li>' for r in beats) + "</ol>")
+    out.append('<div class="drivers">')
+    for side, title, verb, none in DRIVER_SIDES:
+        items = d["drivers"][side]
+        out.append(f"<div><h3>{title}</h3>")
+        if not items:
+            out.append(f"<p>None yet: {none.format(deck=escape(deck), n=DECK_MIN_MATCHES)}</p>")
+        else:
+            out.append('<ol class="beats">' + "".join(
+                f'<li><strong>{escape(r["opponent"])}</strong>: {_pct(r["win_rate"])} over '
+                f'{r["matches"]} matches, on {_pct(r["share"])} of the field — {verb} about '
+                f'{abs(r["points"]):.1f} points of expected win rate.</li>' for r in items)
+                + "</ol>")
+        out.append("</div>")
+    out.append("</div>")
     return "".join(out)
 
 
@@ -644,6 +676,7 @@ DECK_SCRIPT = r"""
   var WORDS = {favorable: "favorable", even: "even", unfavorable: "unfavorable",
                thin: "too few matches"};
   var SWATCH = {favorable: "sw c-p3", even: "sw c-0", unfavorable: "sw c-n3", thin: "sw nodata"};
+  var SIDES = __DRIVER_SIDES__;
 
   function esc(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -678,7 +711,7 @@ DECK_SCRIPT = r"""
       var s = share[o] || 0;
       out.push({opponent: o, share: s, win_rate: wr, matches: n,
                 imputed: m ? m.imputed_matches : 0, mtgo: m ? m.mtgo_matches : 0,
-                verdict: verdict(wr, n), cost: wr == null ? 0 : s * (0.5 - wr)});
+                verdict: verdict(wr, n)});
     });
     out.sort(function (p, q) {
       return (q.share - p.share) || (q.matches - p.matches) || byName(p, q);
@@ -686,11 +719,6 @@ DECK_SCRIPT = r"""
     return out;
   }
   function byName(p, q) { return p.opponent < q.opponent ? -1 : p.opponent > q.opponent ? 1 : 0; }
-  function beats(rs) {
-    return rs.filter(function (r) { return r.matches >= rules.min_matches && r.cost > 0; })
-      .sort(function (p, q) { return (q.cost - p.cost) || byName(p, q); })
-      .slice(0, rules.beats_top);
-  }
   function td(text, cls) {
     return cls ? '<td class="' + cls + '">' + esc(text) + "</td>" : "<td>" + esc(text) + "</td>";
   }
@@ -727,18 +755,23 @@ DECK_SCRIPT = r"""
       out.push('<div class="scroll"><table aria-label="__TABLE_LABEL__"><thead><tr>' + head +
         "</tr></thead><tbody>" + body + "</tbody></table></div>");
     }
-    out.push("<h3>What beats you most</h3>");
-    var bs = beats(rs);
-    if (!bs.length) {
-      out.push("<p>No deck with " + rules.min_matches + " or more matches beats " + esc(deck) +
-        " this period.</p>");
-    } else {
-      out.push('<ol class="beats">' + bs.map(function (r) {
-        return "<li><strong>" + esc(r.opponent) + "</strong>: " + pct(r.win_rate) + " over " +
-          r.matches + " matches, on " + pct(r.share) + " of the field \u2014 costs about " +
-          num(r.cost, 1) + " points of expected win rate.</li>";
-      }).join("") + "</ol>");
-    }
+    out.push('<div class="drivers">');
+    SIDES.forEach(function (side) {
+      var items = d.drivers[side[0]];
+      out.push("<div><h3>" + side[1] + "</h3>");
+      if (!items.length) {
+        out.push("<p>None yet: " + side[3].replace("{n}", rules.min_matches)
+          .replace("{deck}", esc(deck)) + "</p>");
+      } else {
+        out.push('<ol class="beats">' + items.map(function (r) {
+          return "<li><strong>" + esc(r.opponent) + "</strong>: " + pct(r.win_rate) + " over " +
+            r.matches + " matches, on " + pct(r.share) + " of the field \u2014 " + side[2] +
+            " about " + Math.abs(r.points).toFixed(1) + " points of expected win rate.</li>";
+        }).join("") + "</ol>");
+      }
+      out.push("</div>");
+    });
+    out.push("</div>");
     return out.join("");
   }
   function fromHash() {
@@ -799,16 +832,18 @@ def _your_deck(position: list[dict], field: list[dict], matchups: list[dict]) ->
             f'<p class="muted small">{_t(b.SHRINKAGE)} Verdicts: <em>favorable</em> at '
             f"{DECK_FAVORABLE:.0%} or better, <em>unfavorable</em> at {DECK_UNFAVORABLE:.0%} or "
             f"worse, <em>even</em> between; under {DECK_MIN_MATCHES} matches the rate is printed "
-            "but not judged. “What beats you most” ranks opponents by forecast share × (50% − "
-            "win rate), the expected win rate each costs you, among those with at least "
-            f"{DECK_MIN_MATCHES} matches. Choosing a deck puts <code>#deck=…</code> in the "
+            "but not judged. “What beats you” and “What carries you” list the matchups with "
+            f"at least {DECK_MIN_MATCHES} matches that cost and add the most expected win rate; "
+            "contribution = that deck's forecast share × how far the matchup sits from 50%. "
+            "Choosing a deck puts <code>#deck=…</code> in the "
             "address, so the link can be shared.</p>")
     out.append("</section>")
     out.append(f'<script type="application/json" id="{DATA_ID}">{data_blob(data)}</script>')
     stale = STALE_SCRIPT.replace("__STALE_AFTER_HOURS__", str(STALE_AFTER_HOURS)).replace(
         "__STALE_NOTICE__", json.dumps(STALE_NOTICE))
-    script = DECK_SCRIPT.replace("__DATA_ID__", DATA_ID).replace("__TABLE_LABEL__",
-                                                                  DECK_TABLE_LABEL)
+    script = DECK_SCRIPT.replace("__DATA_ID__", DATA_ID).replace(
+        "__TABLE_LABEL__", DECK_TABLE_LABEL).replace(
+        "__DRIVER_SIDES__", json.dumps(DRIVER_SIDES, ensure_ascii=False))
     out.append(f"<script>{stale}{script}</script>")
     return out
 
@@ -1173,7 +1208,8 @@ def render(inputs: BriefInputs, position: list[dict], field: list[dict], *,
     body = (_header(inputs) + _what_changed(inputs)
             + _forecast_field(inputs, field) + _track_record(inputs.scores)
             + _movers(inputs, field)
-            + _position(position) + _your_deck(position, field, inputs.matchups_now)
+            + _position(position, field, inputs.matchups_now)
+            + _your_deck(position, field, inputs.matchups_now)
             + _matchups(inputs, field) + _matrix_changes(inputs)
             + _data_notes(inputs) + _past_weeks(inputs, past_weeks))
     title = f"Modern meta brief — week of {inputs.target_week.isoformat()}"

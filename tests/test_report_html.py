@@ -25,7 +25,7 @@ from test_brief import (
 from mtgmeta import local_sync as ls
 from mtgmeta.gold import brief as b
 from mtgmeta.gold import report_html as rh
-from mtgmeta.gold.forecast import scores_path
+from mtgmeta.gold.forecast import drivers, scores_path
 from mtgmeta.mcp import queries as q
 
 VOID = {"meta", "br", "hr", "img", "input", "link"}
@@ -130,8 +130,15 @@ def test_report_renders_the_fixture_with_three_tables_and_only_the_repo_links(tm
     assert tables["Position"]["classes"] == ["low", "", ""]           # C first by WR, greyed
     # #31: the saturation column, rendered as in the markdown (A never saturates, B is
     # already under 50%, C predates the column), explained in the paragraph above the table
-    assert tables["Position"]["head"] == ["Archetype", "Expected WR", "Favored up to",
-                                          "Coverage", "Forecast share", "Matches"]
+    assert tables["Position"]["head"] == ["Archetype", "Expected WR", "Edge from",
+                                          "Favored up to", "Coverage", "Forecast share",
+                                          "Matches"]
+    # #77: "Edge from" names the largest positive driver; C has no matchup rows, B is
+    # beaten by A and favored against nobody, so both show a dash
+    pos_table = html.split('aria-label="Position"')[1].split("</table>")[0]
+    edge = re.findall(r'<td class="archetype">([^<]*)</td><td class="n">[^<]*</td>'
+                      r'<td class="archetype">([^<]*)</td>', pos_table)
+    assert edge == [("C", "—"), ("A ★", "B +3.6"), ("B ★", "—")]
     assert '<td class="n">&gt; 100%</td>' in html and '<td class="n">~0%</td>' in html
     assert '<td class="n">–</td>' in html
     assert html.index("Favored up to ~X% of the field: the share at which") < html.index(
@@ -735,9 +742,16 @@ def test_your_deck_blob_has_one_entry_per_positioned_archetype_and_the_matchup_r
     data = _blob(html)
     assert set(data) == {"decks", "field", "matchups", "rules"}
     assert [d["archetype"] for d in data["decks"]] == [p["archetype"] for p in inp.position]
-    a, _b, c = data["decks"]
+    a, b_, c = data["decks"]
+    drv_a = a.pop("drivers")
     assert a == {"archetype": "A", "forecast_share": 0.6, "expected_wr": 0.54,
                  "matchup_coverage": 1.0, "matches": 50, "saturation_share": None}
+    # #77: each deck carries forecast.drivers with the page's 10-match floor, points at 0.1
+    assert drv_a == {"positive": [{"opponent": "B", "share": 0.4, "win_rate": 36 / 61,
+                                   "matches": 51, "points": 3.6}], "negative": []}
+    assert b_["drivers"] == {"positive": [], "negative": [
+        {"opponent": "A", "share": 0.6, "win_rate": 25 / 61, "matches": 51, "points": -5.4}]}
+    assert c["drivers"] == {"positive": [], "negative": []}
     assert "saturation_share" not in c                       # C predates the column: no key
     assert data["field"] == [{"archetype": "A", "share": 0.6}, {"archetype": "B", "share": 0.4}]
     assert [set(m) for m in data["matchups"]] == [{"a", "b", "win_rate_shrunk", "matches",
@@ -745,7 +759,7 @@ def test_your_deck_blob_has_one_entry_per_positioned_archetype_and_the_matchup_r
     assert data["matchups"][0] == {"a": "A", "b": "B", "win_rate_shrunk": 36 / 61, "matches": 51,
                                    "imputed_matches": 0, "mtgo_matches": 1}
     assert data["rules"] == {"min_matches": 10, "favorable": 0.55, "unfavorable": 0.45,
-                             "beats_top": 3, "min_coverage": 0.9}
+                             "min_coverage": 0.9}
     # the same rows the heatmap drew, nothing else: mirrors are not shipped
     assert all(m["a"] != m["b"] for m in data["matchups"])
     # small: the fixture's blob is under 2 KB, and a 60-deck period with every pair met is
@@ -787,7 +801,7 @@ def test_default_deck_is_the_best_positioned_with_coverage_else_the_largest_shar
     assert rh.default_deck(pos) == "Thin"
 
 
-def test_verdicts_rows_and_what_beats_you_are_share_times_margin_over_ten_matches():
+def test_verdicts_rows_and_the_two_driver_lists_come_from_forecast_drivers_over_ten_matches():
     assert rh.verdict(0.55, 10) == "favorable" and rh.verdict(0.549, 10) == "even"
     assert rh.verdict(0.45, 10) == "unfavorable" and rh.verdict(0.451, 10) == "even"
     assert rh.verdict(0.9, 9) == "thin" and rh.verdict(None, 0) == "thin"
@@ -799,7 +813,7 @@ def test_verdicts_rows_and_what_beats_you_are_share_times_margin_over_ten_matche
             + _pair("Me", "Small", 20, 2)             # 7/30 = 23.3%:  costs .05 x .267 = 1.3 pts
             + _pair("Me", "Tiny", 100, 10)            # 15/110 = 13.6%: costs .02 x .364 = 0.7 pts
             + _pair("Me", "Fringe", 9, 0)             # 5/19 = 26%, 9 matches: thin, left out
-            + _pair("Me", "Prey", 40, 30)             # 35/50 = 70%: favorable, no cost
+            + _pair("Me", "Prey", 40, 30)             # 35/50 = 70%: favorable, not in the field
             + _pair("Big", "Mid", 10, 5))             # not Me's row
     for r in rows:
         if r["archetype"] == "Me" and r["opponent"] == "Big":
@@ -818,17 +832,16 @@ def test_verdicts_rows_and_what_beats_you_are_share_times_margin_over_ten_matche
     assert [r["verdict"] for r in me] == ["unfavorable", "unfavorable", "thin", "unfavorable",
                                           "unfavorable", "favorable", "thin"]
     assert me[0]["imputed"] == 3 and me[0]["mtgo"] == 4 and me[2]["matches"] == 0
-    assert me[2]["win_rate"] is None and me[2]["cost"] == 0.0
-    # what beats you: the three largest share x (50% - WR) with >= 10 matches
-    beats = rh.what_beats(me)
-    assert [r["opponent"] for r in beats] == ["Big", "Mid", "Small"]
-    assert [round(r["cost"] * 100, 2) for r in beats] == [2.5, 2.0, 1.33]
-    assert rh.what_beats(me, top=5) == [r for r in me if r["opponent"] in
-                                        ("Big", "Mid", "Small", "Tiny")]
-    # an exact tie goes by name
-    tie = [{"opponent": o, "share": 0.25, "win_rate": 0.4, "matches": 20, "cost": 0.25 * 0.1}
-           for o in ("Zed", "Amy", "Bob")]
-    assert [r["opponent"] for r in rh.what_beats(tie)] == ["Amy", "Bob", "Zed"]
+    assert me[2]["win_rate"] is None and "cost" not in me[2]    # no share x margin here (#77)
+    # #77: the lists are forecast.drivers itself, top 3 each side with >= 10 matches (Fringe's
+    # 9 are out, Tiny is fourth), points rounded to the 0.1 the page prints
+    drv = data["decks"][0]["drivers"]
+    assert drv == rh.deck_drivers(field, rows, "Me")
+    assert [(d["opponent"], d["points"]) for d in drv["negative"]] == [
+        ("Big", -2.5), ("Mid", -2.0), ("Small", -1.3)]
+    full = drivers(field, rows, "Me", top=3, min_matches=rh.DECK_MIN_MATCHES)
+    assert [d["opponent"] for d in full["negative"]] == [d["opponent"] for d in drv["negative"]]
+    assert drv["positive"] == []                              # Prey is outside the field
     # the rendered view carries exactly those, in that order, with the words a player reads
     view = rh.deck_view("Me", data)
     assert view.startswith('<p class="summary"><strong>Me</strong> — forecast share 10.0% of the '
@@ -842,6 +855,11 @@ def test_verdicts_rows_and_what_beats_you_are_share_times_margin_over_ten_matche
     assert re.findall(r"<li><strong>(\w+)</strong>", view) == ["Big", "Mid", "Small"]
     assert ("<li><strong>Big</strong>: 41.7% over 50 matches, on 30.0% of the field — costs about "
             "2.5 points of expected win rate.</li>") in view
+    # both headings, side by side; an empty side says "None yet" instead of an empty list
+    assert ('<div class="drivers"><div><h3>What beats you</h3><ol class="beats">') in view
+    assert ("<div><h3>What carries you</h3><p>None yet: no matchup with 10 or more matches is "
+            "above 50% for Me this period.</p></div></div>") in view
+    assert "What beats you most" not in view
     assert rh.deck_view("Nobody", data) == ""
     # low coverage says so in the summary
     pos[0]["matchup_coverage"] = 0.4
@@ -871,10 +889,14 @@ def test_your_deck_section_pre_renders_the_default_deck_from_the_blob(tmp_path):
     # the fixture's numbers: A is favored against B on 51 matches, one of them MTGO
     assert ('<tr class="favorable"><td class="archetype">B</td><td class="n">40.0%</td>'
             '<td class="n">59.0%</td><td class="n">51<small> (1 MTGO)</small></td>') in view
-    assert "No deck with 10 or more matches beats A this period." in view
+    assert "None yet: no deck with 10 or more matches beats A this period." in view
+    assert ("<h3>What carries you</h3><ol class=\"beats\"><li><strong>B</strong>: 59.0% over 51 "
+            "matches, on 40.0% of the field — adds about 3.6 points of expected win rate.</li>"
+            "</ol>") in view
     # B's view, the one the script renders on change, loses to A by 5.4 points
     assert ("<li><strong>A</strong>: 41.0% over 51 matches, on 60.0% of the field — costs about "
             "5.4 points of expected win rate.</li>") in rh.deck_view("B", data)
+    assert "contribution = that deck's forecast share × how far the matchup sits from 50%" in html
     # the note under the view and the script tags
     assert "Choosing a deck puts <code>#deck=…</code> in the address" in html
     assert html.count("<script>") == 1 and 'window.mtgmetaDeck' in html
@@ -899,7 +921,9 @@ def test_your_deck_without_a_position_table_is_one_sentence_and_an_empty_blob():
     html = rh.render(inp, pos, [{"archetype": "Solo", "share": 1.0}])
     assert "<p>No matchups recorded for Solo this period.</p>" in html
     assert [t["name"] for t in _parse(html).tables] == ["Forecast field", "Position"]
-    assert "No deck with 10 or more matches beats Solo this period." in html
+    assert "None yet: no deck with 10 or more matches beats Solo this period." in html
+    assert "None yet: no matchup with 10 or more matches is above 50% for Solo this period." \
+        in html
 
 
 def _launch(p):
@@ -980,9 +1004,13 @@ def test_your_deck_script_rerenders_on_change_updates_the_hash_and_matches_pytho
                           for r in want]
         assert [r["opponent"] for r in want] != sorted(r["opponent"] for r in want)  # by share
         assert page.text_content("#deck-view p.summary").startswith("Deck 07 — forecast share ")
-        beats = page.eval_on_selector_all("#deck-view ol.beats li strong",
-                                          "els => els.map(e => e.textContent)")
-        assert beats == [r["opponent"] for r in rh.what_beats(want)] and len(beats) == 3
+        lists = page.eval_on_selector_all(
+            "#deck-view div.drivers > div", "ds => ds.map(d => [d.querySelector('h3').textContent,"
+            " [...d.querySelectorAll('li strong')].map(e => e.textContent)])")
+        drv07 = next(d for d in data["decks"] if d["archetype"] == "Deck 07")["drivers"]
+        assert lists == [["What beats you", [d["opponent"] for d in drv07["negative"]]],
+                         ["What carries you", [d["opponent"] for d in drv07["positive"]]]]
+        assert len(lists[0][1]) == 3 and len(lists[1][1]) == 3
         page.select_option("#deck-select", "O'Neill's <Pile>")
         assert page.evaluate("decodeURIComponent(location.hash)") == "#deck=O'Neill's <Pile>"
         assert page.text_content("#deck-view p.summary strong") == "O'Neill's <Pile>"

@@ -198,8 +198,8 @@ deck) and returns the `top` (3) most positive and most negative as
 `{"positive": [...], "negative": [...]}` of `opponent, share, win_rate,
 matches, points`. A match floor is the caller's (`min_matches`, default 0): the
 brief and `recommend()` use none, so the lines add up to the edge shown; the
-page's *Your deck* view floors at `DECK_MIN_MATCHES`, and its "what beats you"
-`cost` is −`points` / 100 (#77 swaps it in). Surfaces: one line per deck under
+page's *Your deck* view and position table floor at `DECK_MIN_MATCHES` (#77,
+below). Surfaces: one line per deck under
 the brief's Best-positioned table (after a one-sentence explanation of
 *contribution*), and an additive `drivers` key on each `recommend()` pick and
 underplayed row (matrix of the newest period in `matchups`, as the brief uses).
@@ -597,7 +597,12 @@ and matches), the field's shares, the current period's non-mirror matchup rows
 whose `a` is a positioned deck (`a`, `b`, `win_rate_shrunk`, `matches`,
 `imputed_matches`, `mtgo_matches`, straight from `BriefInputs.matchups_now`),
 and the thresholds the verdicts use, so the page and the script cannot
-disagree on them. `</` is written `<\/` and `<!--` as `\u003c!--` inside the
+disagree on them. Since #77 each deck entry also carries `drivers`
+(`report_html.deck_drivers`): `forecast.drivers(field, matchups, deck, top=3,
+min_matches=DECK_MIN_MATCHES)` unchanged in shape (`{"positive": [...],
+"negative": [...]}` of `opponent, share, win_rate, matches, points` — the
+issue's draft said `for`/`against`; the merged #40 shape wins, not a fork),
+`points` rounded to the 0.1 the page prints. `</` is written `<\/` and `<!--` as `\u003c!--` inside the
 JSON so no archetype name can end the element; a test keeps a 60-deck period
 with every pair met under 600 KB (the fixture's blob is under 2 KB), well
 inside the 1 MB the issue allows, and nothing is ever fetched, so the page
@@ -611,17 +616,25 @@ every opponent it has a row against, an unmet field deck showing as 0 matches,
 which is what coverage under 100% means — with the shrunk win rate, the
 matches (imputed and MTGO counts as small text) and a plain-words verdict:
 *favorable* ≥ 55%, *unfavorable* ≤ 45%, *even* between, *too few matches*
-under 10; and "What beats you most", the three opponents with the largest
-forecast share × (50% − win rate) among those with ≥ 10 matches — the
-expected win rate each costs the deck, printed in points. Progressive
+under 10; and, side by side (a two-column grid that stacks on a phone),
+"What beats you" and "What carries you" (#77): the deck's three most negative
+and three most positive drivers among matchups with ≥ 10 matches, each with
+the points of expected win rate it costs or adds, read from the blob — an empty
+side prints "None yet: …". The page no longer computes share × margin itself
+(#68's `what_beats` and its script twin are gone), so the brief, `recommend()`
+and the page share one decomposition. The position table (section 4) gained
+one column, *Edge from*: the largest positive driver per row from the same
+helper and floor ("Energy +1.4"), "—" when there is none; the floor is a
+choice (the brief's driver lines use none), made so the table and the deck
+view never name different decks. Progressive
 enhancement: the default deck's view is rendered in Python (`deck_view`), so
 the section reads with JavaScript off (a `<noscript>` note says which deck it
 shows), and one inline script — no library, the page's second and last
 `<script>` — re-renders the chosen deck from the blob on change, writes the
 choice to the URL hash (`#deck=<name>`, `history.replaceState`) and restores
 it on load so a link can be shared. The browser computes nothing statistical:
-sorting, the three thresholds and the share × margin product only (the
-pipeline could precompute the last if that is ever preferred). The script's
+sorting and the three verdict thresholds only (since #77 the share × margin
+product is precomputed in Python). The script's
 `render` builds the same strings as the Python renderer — its percent
 formatting reproduces Python's `.1f` rounding, exact halves to even — and the
 headless-Chromium test asserts the two are equal string for string for every

@@ -1,21 +1,21 @@
 Archetypes, period 2026-11-30 (share of Swiss match slots; win rate vs the field, shrunk; position = share-weighted matchup win rate)
 archetype                   share  matches   win%        90% CI   pos
 Affinity                     0.0%       50  60.0%       50%–72%   n/a
-Amulet Titan                 0.0%       43  54.7%       43%–68%   n/a
-Azorius Control              0.0%       57  40.3%       29%–49%   n/a
+Amulet Titan                 0.0%       44  53.7%       42%–66%   n/a
+Azorius Control              0.0%       62  38.9%       28%–48%   n/a
 Blink                        0.0%       28  52.6%       38%–68%   n/a
 Burn                         0.0%        4  50.0%       18%–82%   n/a
 Creativity                   0.0%        1  45.5%        0%–73%   n/a
 Death's Shadow               0.0%        4  50.0%       18%–82%   n/a
 Devoted Druid                0.0%        3  61.5%      53%–100%   n/a
-Dimir Midrange               0.0%       51  57.4%       47%–69%   n/a
+Dimir Midrange               0.0%       56  59.1%       50%–71%   n/a
 Domain Zoo                   0.0%        8  50.0%       25%–75%   n/a
-Eldrazi Tron                 0.0%       61  54.9%       45%–66%   n/a
-Energy                       0.0%       78  43.2%       34%–52%   n/a
+Eldrazi Tron                 0.0%       64  54.1%       44%–65%   n/a
+Energy                       0.0%       83  43.0%       34%–51%   n/a
 Esper Midrange               0.0%       19  51.7%       35%–70%   n/a
 Goyf Fling                   0.0%        4  57.1%       36%–94%   n/a
 Grinding Station             0.0%       15  44.0%       22%–61%   n/a
-Izzet Prowess                0.0%       43  35.8%       22%–45%   n/a
+Izzet Prowess                0.0%       47  36.8%       24%–46%   n/a
 Living End                   0.0%       29  53.8%       40%–69%   n/a
 Merfolk                      0.0%        1  45.5%        0%–73%   n/a
 Nantuko Combo                0.0%        2  58.3%      43%–100%   n/a
@@ -23,29 +23,29 @@ Necro                        0.0%        5  46.7%       14%–73%   n/a
 Neobrand                     0.0%       11  38.1%       11%–52%   n/a
 Phoenix                      0.0%       27  48.6%       33%–63%   n/a
 Ponza                        0.0%        9  47.4%       22%–70%   n/a
-Reanimator                   0.0%       41  54.9%       43%–68%   n/a
+Reanimator                   0.0%       44  57.4%       47%–70%   n/a
 Ritual Oculus                0.0%        3  53.8%       25%–92%   n/a
 Ritual Omnath                0.0%        5  53.3%       27%–86%   n/a
 Ruby Storm                   0.0%       43  49.1%       37%–61%   n/a
 Samwise Combo                0.0%        9  52.6%       30%–78%   n/a
-Tameshi Belcher              0.0%       13  43.5%       20%–61%   n/a
+Tameshi Belcher              0.0%       15  44.0%       22%–61%   n/a
 Yawgmoth                     0.0%        3  61.5%      53%–100%   n/a
 
-unclassified share of match slots: 0.0%; matches using an imputed list: 0 of 670 (0.0%); from MTGO top-8 brackets: 670 (100.0%)
+unclassified share of match slots: 0.0%; matches using an imputed list: 0 of 698 (0.0%); from MTGO top-8 brackets: 698 (100.0%)
 
 Matchups, period 2026-11-30: shrunk match win rate of row vs column (blank = under 20 matches); share and position per row
                        Affinity Amulet Ti Azorius C     Blink      Burn Creativit Death's S Devoted D Dimir Mid Domain Zo Eldrazi T    Energy
 Affinity                      —                                                                                                                 share  0.0%  pos n/a  n=50
-Amulet Titan                            —                                                                                                       share  0.0%  pos n/a  n=43
-Azorius Control                                   —                                                                                             share  0.0%  pos n/a  n=57
+Amulet Titan                            —                                                                                                       share  0.0%  pos n/a  n=44
+Azorius Control                                   —                                                                                             share  0.0%  pos n/a  n=62
 Blink                                                       —                                                                                   share  0.0%  pos n/a  n=28
 Burn                                                                  —                                                                         share  0.0%  pos n/a  n=4
 Creativity                                                                      —                                                               share  0.0%  pos n/a  n=1
 Death's Shadow                                                                            —                                                     share  0.0%  pos n/a  n=4
 Devoted Druid                                                                                       —                                           share  0.0%  pos n/a  n=3
-Dimir Midrange                                                                                                —                                 share  0.0%  pos n/a  n=51
+Dimir Midrange                                                                                                —                                 share  0.0%  pos n/a  n=56
 Domain Zoo                                                                                                              —                       share  0.0%  pos n/a  n=8
-Eldrazi Tron                                                                                                                      —             share  0.0%  pos n/a  n=61
-Energy                                                                                                                                      —   share  0.0%  pos n/a  n=78
+Eldrazi Tron                                                                                                                      —             share  0.0%  pos n/a  n=64
+Energy                                                                                                                                      —   share  0.0%  pos n/a  n=83
 
 wrote data/gold/melee/matchups.parquet, data/gold/melee/archetype_summary.parquet: 1946 pairs, 74 archetypes

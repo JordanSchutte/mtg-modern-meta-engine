@@ -6,10 +6,10 @@ _Rules period: **2026-11-30** (`config/archetypes/modern-2026-11-30.yml`) — th
 
 **Data behind this brief**
 
-- Data as of: 2027-01-01 13:07 UTC (GitHub Actions run #155, id 53141499140); refreshes twice a day.
+- Data as of: 2027-01-01 22:29 UTC (GitHub Actions run #156, id 53208357008); refreshes twice a day.
 - Rules period: 2026-11-30 — the rules deciding each list's archetype.
 - Paper data this period: no Melee events this period yet. **Paper dark — MTGO only.**
-- MTGO data: 13 events with 400 lists this week; 86 events with 2543 lists this period.
+- MTGO data: 16 events with 478 lists this week; 89 events with 2621 lists this period.
 - Matchup matrix: 0 of 146 archetype pairs have 30+ matches; decks with 90%+ coverage hold 7% of the forecast field.
 
 **What changed since last week**
@@ -79,7 +79,7 @@ Matchups with at least 30 matches whose shrunk win rate moved 3 points or more o
 
 ## 6. Data notes
 
-Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 13 event(s) fetched with 400 lists.
+Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 16 event(s) fetched with 478 lists.
 
 Most recent Melee event with ≥ 150 classified lists (the forecast's bar for a paper week it can score): 2026-10-17 (MTG SEA Championship Final 2026-27 Round 1), 76 days ago.
 

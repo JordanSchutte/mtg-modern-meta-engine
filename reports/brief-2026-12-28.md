@@ -1,21 +1,21 @@
 # Modern meta brief — week of 2026-12-28
 
-_Generated 2026-12-31 from the gold tables. "This week" below is 2026-12-24 to 2026-12-31._
+_Generated 2027-01-01 from the gold tables. "This week" below is 2026-12-25 to 2027-01-01._
 
 _Rules period: **2026-11-30** (`config/archetypes/modern-2026-11-30.yml`) — the matchups and positioning below count only matches from this period._
 
 **Data behind this brief**
 
-- Data as of: 2026-12-31 22:10 UTC (GitHub Actions run #154, id 53044604290); refreshes twice a day.
+- Data as of: 2027-01-01 13:07 UTC (GitHub Actions run #155, id 53141499140); refreshes twice a day.
 - Rules period: 2026-11-30 — the rules deciding each list's archetype.
 - Paper data this period: no Melee events this period yet. **Paper dark — MTGO only.**
-- MTGO data: 15 events with 459 lists this week; 86 events with 2543 lists this period.
+- MTGO data: 13 events with 400 lists this week; 86 events with 2543 lists this period.
 - Matchup matrix: 0 of 146 archetype pairs have 30+ matches; decks with 90%+ coverage hold 7% of the forecast field.
 
 **What changed since last week**
 
 - Movers since the brief for the week of 2026-12-21 (forecast share, more than 1.5 points): Energy -4.0 pts (now 12.9%); Eldrazi Tron +3.7 pts (now 12.0%); Azorius Control +2.9 pts (now 7.3%); Grinding Station -2.3 pts (now 1.5%); and 4 more in the movers section.
-- 84 new MTGO top-8 bracket matches joined the matrix this week (win rates only, never meta share).
+- 77 new MTGO top-8 bracket matches joined the matrix this week (win rates only, never meta share).
 
 ## 1. Forecast field for the weekend of 2027-01-02
 
@@ -73,14 +73,14 @@ No underplayed deck (forecast share under 3% with expected win rate over 52%).
 
 ## 5. Matrix changes
 
-84 new MTGO top-8 bracket matches this week (they count toward win rates, never toward meta share).
+77 new MTGO top-8 bracket matches this week (they count toward win rates, never toward meta share).
 
 Matchups with at least 30 matches whose shrunk win rate moved 3 points or more once this week's matches were added: none.
 
 ## 6. Data notes
 
-Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 15 event(s) fetched with 459 lists.
+Paper: 0 usable Melee lists from 0 event(s) this week, against 0 last week (+0). MTGO: 13 event(s) fetched with 400 lists.
 
-Most recent Melee event with ≥ 150 classified lists (the forecast's bar for a paper week it can score): 2026-10-17 (MTG SEA Championship Final 2026-27 Round 1), 75 days ago.
+Most recent Melee event with ≥ 150 classified lists (the forecast's bar for a paper week it can score): 2026-10-17 (MTG SEA Championship Final 2026-27 Round 1), 76 days ago.
 
-<!-- mtgmeta-brief {"field": {"Affinity": 0.055985, "Amulet Titan": 0.054054, "Azorius Control": 0.073359, "Blink": 0.030888, "Burn": 0.003861, "Creativity": 0.003861, "Death's Shadow": 0.017375, "Devoted Druid": 0.001931, "Dimir Midrange": 0.069498, "Domain Zoo": 0.005792, "Eldrazi Tron": 0.119691, "Energy": 0.129344, "Esper Midrange": 0.011583, "Goyf Fling": 0.005792, "Green Tron": 0.007722, "Grinding Station": 0.015444, "Hammer": 0.001931, "Hollow One": 0.007722, "Izzet Murktide": 0.001931, "Izzet Prowess": 0.065637, "Living End": 0.050193, "Mill": 0.001931, "Nantuko Combo": 0.007722, "Necro": 0.021236, "Neobrand": 0.019305, "Phoenix": 0.034749, "Ponza": 0.027027, "Reanimator": 0.063707, "Ritual Omnath": 0.009653, "Ruby Storm": 0.030888, "Samwise Combo": 0.017375, "Tameshi Belcher": 0.025097, "Wizards": 0.001931, "Yawgmoth": 0.005792}, "generated": "2026-12-31", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-28"} -->
+<!-- mtgmeta-brief {"field": {"Affinity": 0.055985, "Amulet Titan": 0.054054, "Azorius Control": 0.073359, "Blink": 0.030888, "Burn": 0.003861, "Creativity": 0.003861, "Death's Shadow": 0.017375, "Devoted Druid": 0.001931, "Dimir Midrange": 0.069498, "Domain Zoo": 0.005792, "Eldrazi Tron": 0.119691, "Energy": 0.129344, "Esper Midrange": 0.011583, "Goyf Fling": 0.005792, "Green Tron": 0.007722, "Grinding Station": 0.015444, "Hammer": 0.001931, "Hollow One": 0.007722, "Izzet Murktide": 0.001931, "Izzet Prowess": 0.065637, "Living End": 0.050193, "Mill": 0.001931, "Nantuko Combo": 0.007722, "Necro": 0.021236, "Neobrand": 0.019305, "Phoenix": 0.034749, "Ponza": 0.027027, "Reanimator": 0.063707, "Ritual Omnath": 0.009653, "Ruby Storm": 0.030888, "Samwise Combo": 0.017375, "Tameshi Belcher": 0.025097, "Wizards": 0.001931, "Yawgmoth": 0.005792}, "generated": "2027-01-01", "model": "blend(0.5,1,1)", "period": "2026-11-30", "target_week": "2026-12-28"} -->
